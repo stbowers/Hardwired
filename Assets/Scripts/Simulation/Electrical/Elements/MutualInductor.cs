@@ -1,203 +1,167 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using Hardwired.Utility;
 using MathNet.Numerics;
+using UnityEngine.Assertions;
 
 namespace Hardwired.Simulation.Electrical.Elements
 {
     /// <summary>
-    /// A mutual inductor/transformer
+    /// Represents a single inductor capable of being "coupled" to other inductors, causing mutual inductance.
     /// 
-    /// Note - this transformer only works for AC. It might be worth replacing with an "ideal transformer" eventually, which also works for DC.
-    /// The main difference between a mutual inductor and ideal transformer in MNA would usually just be for transient/waveform analysis, which we're not really doing...
+    /// NOTE - this is a distinct element from just a normal inductor, as a normal inductor would only add a complex impedance to the circuit.
+    /// While the math behind a "normal" inductor and mutual inductor are similar, mechanically they have to be treated differently by the solver.
     /// </summary>
-    public class MutualInductor : CircuitElementBase, ICircuitElement
+    public class MutualInductor : DipoleCircuitElementBase, ICircuitElement
     {
-        private MNASolver.Unknown? _i1;
-        private MNASolver.Unknown? _i2;
-        private double? _appliedN;
-        private double? _appliedFrequency;
-
         /// <summary>
-        /// The node for pin "A" (the positive pin of the primary coil)
-        /// </summary>
-        public virtual RefCounted<MNASolver.Unknown>? NodeA { get; }
-
-        /// <summary>
-        /// The node for pin "B" (the negative pin of the primary coil)
-        /// </summary>
-        public virtual RefCounted<MNASolver.Unknown>? NodeB { get; }
-
-        /// <summary>
-        /// The node for pin "C" (the positive pin of the secondary coil)
-        /// </summary>
-        public virtual RefCounted<MNASolver.Unknown>? NodeC { get; }
-
-        /// <summary>
-        /// The node for pin "D" (the negative pin of the secondary coil)
-        /// </summary>
-        public virtual RefCounted<MNASolver.Unknown>? NodeD { get; }
-
-        /// <summary>
-        /// The current flowing from node A to B (through the primary coil)
-        /// </summary>
-        public virtual Complex PrimaryCurrent => Circuit.Solver.GetValueOrDefault(_i1);
-
-        /// <summary>
-        /// The current flowing from node C to D (through the secondary coil)
-        /// </summary>
-        public virtual Complex SecondaryCurrent => Circuit.Solver.GetValueOrDefault(_i2);
-
-        /// <summary>
-        /// The voltage at node "A", compared to a common reference (i.e. ground)
-        /// </summary>
-        public virtual Complex VoltageA => Circuit.Solver.GetValueOrDefault(NodeA?.Value);
-        
-        /// <summary>
-        /// The voltage at node "B", compared to a common reference (i.e. ground)
-        /// </summary>
-        public virtual Complex VoltageB => Circuit.Solver.GetValueOrDefault(NodeB?.Value);
-
-        /// <summary>
-        /// The voltage at node "C", compared to a common reference (i.e. ground)
-        /// </summary>
-        public virtual Complex VoltageC => Circuit.Solver.GetValueOrDefault(NodeC?.Value);
-        
-        /// <summary>
-        /// The voltage at node "D", compared to a common reference (i.e. ground)
-        /// </summary>
-        public virtual Complex VoltageD => Circuit.Solver.GetValueOrDefault(NodeD?.Value);
-
-        /// <summary>
-        /// The voltage delta between nodes A and B (primary coil)
-        /// </summary>
-        public virtual Complex PrimaryVoltageDelta => VoltageA - VoltageB;
-
-        /// <summary>
-        /// The voltage delta between nodes C and D (secondary coil)
-        /// </summary>
-        public virtual Complex SecondaryVoltageDelta => VoltageC - VoltageD;
-
-        /// <summary>
-        /// The apparent (complex) power being consumed/produce by the primary coil.
+        /// Unknown representing the current through this inductor.
         /// 
-        /// The real part indicates the "real power" consumed (or produced, if negative) by this element.
-        /// The imaginary part indicates the "reactive power", which only exists in AC circuits and indicates how much power is flowing back and forth without actually being used due to voltage
-        /// and current being out of phase.
+        /// NOTE - strictly speaking, this unknown isn't *required*, because our solver works in the frequency domain, so we can write the current through an inductor
+        /// as a normal node current, i.e. `I = V/sL`.
+        /// However, by using a separate unknown we can instead write the inductor as a node voltage, `V = I * sL`, which makes it *much easier* to model mutual inductance,
+        /// because the self inductance terms can be added separately from the mutual inductance terms, and each pair of mutual inductors can add their own mutual inductance
+        /// independent of other inductors.
+        /// The alternative approach would require knowing all mutual inductors ahead of time and computing an inverse admittance matrix with them all combined.
         /// </summary>
-        public virtual Complex PrimaryPower => PrimaryVoltageDelta * PrimaryCurrent.Conjugate();
+        private MNASolver.Unknown _i;
 
-        /// <summary>
-        /// The apparent (complex) power being consumed/produced by the secondary coil.
-        /// 
-        /// The real part indicates the "real power" consumed (or produced, if negative) by this element.
-        /// The imaginary part indicates the "reactive power", which only exists in AC circuits and indicates how much power is flowing back and forth without actually being used due to voltage
-        /// and current being out of phase.
-        /// </summary>
-        public virtual Complex SecondaryPower => SecondaryVoltageDelta * SecondaryCurrent.Conjugate();
+        private List<MutualInductance> _mutualInductances = new();
 
-        /// <summary>
-        /// The ratio of real power to apparent power (i.e. `Power.Real / Power.Magnitude`) for the primary coil
-        /// </summary>
-        public virtual double PrimaryPowerFactor
+        private double? _appliedWL;
+
+        public double Inductance { get; set; }
+
+        public override Complex Current => Circuit.Solver.GetValueOrDefault(_i);
+
+        public MutualInductor(Circuit circuit, RefCounted<MNASolver.Unknown>? nodeA, RefCounted<MNASolver.Unknown>? nodeB) : base(circuit, nodeA, nodeB)
         {
-            get
-            {
-                var s = PrimaryPower;
-                return Math.Abs(s.Real) / s.Magnitude;
-            }
-        }
+            circuit.Solver.AddResistance(NodeA?.Value, null, Resistor.R_OPEN);
+            circuit.Solver.AddResistance(NodeB?.Value, null, Resistor.R_OPEN);
 
-        /// <summary>
-        /// The ratio of real power to apparent power (i.e. `Power.Real / Power.Magnitude`) for the secondary coil
-        /// </summary>
-        public virtual double SecondaryPowerFactor
-        {
-            get
-            {
-                var s = SecondaryPower;
-                return Math.Abs(s.Real) / s.Magnitude;
-            }
-        }
-
-        /// <summary>
-        /// The ratio of primary windings to secondary windings; V(C-D) = N * V(A-B)
-        /// </summary>
-        public double N { get; set; }
-
-        public MutualInductor(Circuit circuit, RefCounted<MNASolver.Unknown>? nodeA, RefCounted<MNASolver.Unknown>? nodeB, RefCounted<MNASolver.Unknown>? nodeC, RefCounted<MNASolver.Unknown>? nodeD) : base(circuit)
-        {
-            NodeA = nodeA?.Clone();
-            NodeB = nodeB?.Clone();
-            NodeC = nodeC?.Clone();
-            NodeD = nodeD?.Clone();
+            _i = circuit.Solver.AddUnknownInductorCurrent(NodeA?.Value, NodeB?.Value);
         }
 
         public override void Dispose()
         {
-            base.Dispose();
-
             RemoveState();
 
-            NodeA?.Dispose();
-            NodeB?.Dispose();
-            NodeC?.Dispose();
-            NodeD?.Dispose();
+            Circuit.Solver.AddResistance(NodeA?.Value, null, -Resistor.R_OPEN);
+            Circuit.Solver.AddResistance(NodeB?.Value, null, -Resistor.R_OPEN);
+
+            foreach (var m in _mutualInductances.ToList())
+            {
+                m.Dispose();
+            }
+
+            _i?.Dispose();
+            _i = null!;
+
+            base.Dispose();
+        }
+
+        /// <summary>
+        /// Couples this inductor to the given other inductor with the given coupling factor, k (where the mutal inductance, M, is given by `M = k * sqrt(L1 * L2))
+        /// </summary>
+        /// <param name="other"></param>
+        /// <param name="couplingFactor"></param>
+        public void CoupleTo(MutualInductor other, double couplingFactor)
+        {
+            Assert.AreEqual(Circuit, other.Circuit);
+
+            var m = new MutualInductance(Circuit, this, other, couplingFactor);
+            _mutualInductances.Add(m);
         }
 
         public override void UpdateState()
         {
             base.UpdateState();
 
-            // If input values are the same as what was last applied to the circuit, nothing to do...
-            if (_appliedN == N && _appliedFrequency == Circuit.Frequency)
+            // Update all mutual inductances
+            foreach (var m in _mutualInductances)
             {
-                return;
+                m.UpdateState();
             }
 
-            // Remove previous state
+            var w = 2f * Math.PI * Circuit.Frequency;
+            var wL = w * Inductance;
+
+            // If wL hasn't changed, nothing to update...
+            if (_appliedWL.HasValue && Math.Abs(_appliedWL.Value - wL) < 0.1) { return; }
+
+            // Remove old state
             RemoveState();
 
-            // Only works in AC
-            if (Circuit.Frequency != 0f)
-            {
-                // TODO: Make input parameters
-                // Note - l1 is the primary coil inductance, l2 is the secondary coil inductance, and m is the mutual inductance between the two coils.
-                // l1 should be set based on the expected current draw and voltage leak, and in the future may need to be calculated based on other properties (like max power draw, voltage leak, etc).
-                // In the past this value was 10 H, but that was too high and caused the simulation to be unstable (too much voltage leak due to high reactive impedance).
-                // 0.1 H seems to work well for now, but may need to be adjusted in the future.
-                // One side effect of a lower inductance value is that the transformer will have a higher reactive power draw, which still causes resistive losses in the circuit even when there is 0 real power draw, which is unexpected.
-                var l1 = 0.1;
-                var l2 = l1 * N * N;
-                var k = 0.999;
-                var m = k * l1 * N;
+            Circuit.Solver.AddSelfInductance(_i, wL);
+            _appliedWL = wL;
+        }
 
-                var w = 2f * Math.PI * Circuit.Frequency;
-                var wL1 = w * l1;
-                var wL2 = w * l2;
-                var wM = w * m;
-
-                Circuit.Solver.AddTransformer(NodeA?.Value, NodeB?.Value, NodeC?.Value, NodeD?.Value, wL1, wL2, wM, ref _i1, ref _i2);
-            }
-
-            _appliedN = N;
-            _appliedFrequency = Circuit.Frequency;
+        public override void ApplyState()
+        {
+            base.ApplyState();
         }
 
         private void RemoveState()
         {
-            _i1?.Dispose();
-            _i2?.Dispose();
-
-            _i1 = null;
-            _i2 = null;
-
-            _appliedN = null;
-            _appliedFrequency = null;
+            if (_appliedWL != null)
+            {
+                Circuit.Solver.AddSelfInductance(_i, -_appliedWL.Value);
+                _appliedWL = null;
+            }
         }
 
-        string ICircuitElement.DebugInfo() => $"A: {NodeA?.Value.Index ?? -1}, B: {NodeB?.Value.Index ?? -1}, C: {NodeC?.Value.Index ?? -1}, D: {NodeD?.Value.Index ?? -1}";
+        private class MutualInductance : IDisposable
+        {
+            private Circuit _circuit;
+            private MutualInductor _a { get; }
+            private MutualInductor _b { get; }
+            private double _k { get; }
+
+            private double? _appliedWM;
+
+
+            public MutualInductance(Circuit circuit, MutualInductor a, MutualInductor b, double k)
+            {
+                _circuit = circuit;
+                _a = a;
+                _b = b;
+                _k = k;
+            }
+
+            public void Dispose()
+            {
+                RemoveState();
+
+                _a._mutualInductances.Remove(this);
+            }
+
+            public void UpdateState()
+            {
+                var w = 2f * Math.PI * _circuit.Frequency;
+                var m = _k * Math.Sqrt(_a.Inductance * _b.Inductance);
+                var wM = w * m;
+
+                if (_appliedWM.HasValue && Math.Abs(_appliedWM.Value - wM) < 0.1) { return; }
+
+                RemoveState();
+
+                _circuit.Solver.AddMutualInductance(_a._i, _b._i, wM);
+                _appliedWM = wM;
+            }
+
+            private void RemoveState()
+            {
+                if (_appliedWM != null)
+                {
+                    _circuit.Solver.AddMutualInductance(_a._i, _b._i, -_appliedWM.Value);
+
+                    _appliedWM = null;
+                }
+            }
+        }
     }
 }

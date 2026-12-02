@@ -238,63 +238,64 @@ namespace Hardwired.Simulation.Electrical
         }
 
         /// <summary>
-        /// w = 2pi * f
-        /// wl1 = w * l1
-        /// wl2 = w * l2
-        /// wm = w * m
+        /// Adds a new unknown inductor current in the circuit between nodes a and b.
+        /// 
+        /// Modeling inductors as a separate current allows us to use the `V = I * sL` form of the inductor equation, as well as add independent sources of inductance
+        /// (both self inductance and mutual inductance) to the circuit independent of each other, similar to how we add admittances.
+        /// 
+        /// V(ab) = V(i) = sLI(i)
+        /// :. 0 = V(a) - V(b) - sLI(i)
+        /// 
+        /// I(a) = 0 = ... + I(i) -- current "leaving" a node is positive, by convention
+        /// I(b) = 0 = ... - I(i)
         /// </summary>
-        /// <param name="a"></param>
-        /// <param name="b"></param>
-        /// <param name="c"></param>
-        /// <param name="d"></param>
-        /// <param name="wl1"></param>
-        /// <param name="wl2"></param>
-        /// <param name="wm"></param>
-        /// <param name="i1"></param>
-        /// <param name="i2"></param>
-        public void AddTransformer(Unknown? a, Unknown? b, Unknown? c, Unknown? d, double wL1, double wL2, double wM, ref Unknown? i1, ref Unknown? i2)
+        public Unknown AddUnknownInductorCurrent(Unknown? a, Unknown? b)
         {
             Assert.IsTrue(a == null || a.Solver == this);
             Assert.IsTrue(b == null || b.Solver == this);
-            Assert.IsTrue(c == null || c.Solver == this);
-            Assert.IsTrue(d == null || d.Solver == this);
-            Assert.IsTrue(i1 == null || i1.Solver == this);
-            Assert.IsTrue(i2 == null || i2.Solver == this);
 
-            // Add 2 new unknowns for the current through each inductor
-            i1 ??= AddUnknown(type: "TransformerCurrent");
-            i2 ??= AddUnknown(type: "TransformerCurrent");
+            Unknown i = AddUnknown(type: "InductorCurrent");
 
             if (a != null)
             {
-                A[a.Index, i1.Index] += 1;
-                A[i1.Index, a.Index] += 1;
+                A[a.Index, i.Index] += 1;
+                A[i.Index, a.Index] += 1;
             }
 
             if (b != null)
             {
-                A[b.Index, i1.Index] -= 1;
-                A[i1.Index, b.Index] -= 1;
+                A[b.Index, i.Index] -= 1;
+                A[i.Index, b.Index] -= 1;
             }
 
-            if (c != null)
-            {
-                A[c.Index, i2.Index] += 1;
-                A[i2.Index, c.Index] += 1;
-            }
+            return i;
+        }
 
-            if (d != null)
-            {
-                A[d.Index, i2.Index] -= 1;
-                A[i2.Index, d.Index] -= 1;
-            }
+        /// <summary>
+        /// Adds a self-inductance term to the given inductor voltage equation
+        /// </summary>
+        /// <param name="i"></param>
+        /// <param name="wL"></param>
+        public void AddSelfInductance(Unknown i, double wL)
+        {
+            Assert.IsTrue(i.Solver == this);
 
-            A[i1.Index, i1.Index] -= new Complex(0, wL1);
+            A[i.Index, i.Index] -= new Complex(0, wL);
+        }
+
+        /// <summary>
+        /// Adds a mutual inductance term to the given pair of inductor voltage equations
+        /// </summary>
+        /// <param name="i1"></param>
+        /// <param name="i2"></param>
+        /// <param name="wM"></param>
+        public void AddMutualInductance(Unknown i1, Unknown i2, double wM)
+        {
+            Assert.IsTrue(i1.Solver == this);
+            Assert.IsTrue(i2.Solver == this);
+
             A[i1.Index, i2.Index] -= new Complex(0, wM);
             A[i2.Index, i1.Index] -= new Complex(0, wM);
-            A[i2.Index, i2.Index] -= new Complex(0, wL2);
-
-            InvalidateTopology();
         }
 
         /// <summary>

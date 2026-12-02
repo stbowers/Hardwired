@@ -21,7 +21,8 @@ namespace Hardwired.Objects.Electrical
     public class FixedTransformer : ElectricalComponent
     {
         private Switch? _switch;
-        private MutualInductor? _mutualInductor;
+        private MutualInductor? _primaryCoil;
+        private MutualInductor? _secondaryCoil;
         private RefCounted<MNASolver.Unknown>? _internalPin;
 
         public double Ratio => (Device as Assets.Scripts.Objects.Electrical.Transformer)?.Setting ?? 0.0;
@@ -88,24 +89,26 @@ namespace Hardwired.Objects.Electrical
             var nodeC = PowerOutput?.GetNode(circuit, Networks.CableSpan.ConductorType.Line1);
             var nodeD = PowerOutput?.GetNode(circuit, Networks.CableSpan.ConductorType.Neutral);
 
-            if (_mutualInductor != null && _switch != null
-                && _switch.NodeA == nodeA && _mutualInductor.NodeB == nodeB
-                && _mutualInductor.NodeC == nodeC && _mutualInductor.NodeD == nodeD)
+            if (_primaryCoil != null && _secondaryCoil != null && _switch != null
+                && _switch.NodeA == nodeA && _primaryCoil.NodeB == nodeB
+                && _secondaryCoil.NodeA == nodeC && _secondaryCoil.NodeB == nodeD)
             {
                 return;
             }
 
-            if (_mutualInductor != null)
+            if (_primaryCoil != null)
             {
-                RemoveFrom(_mutualInductor.Circuit);
+                RemoveFrom(_primaryCoil.Circuit);
             }
 
             _internalPin ??= new(circuit.Solver.AddUnknown("FixedTransformerInternalPin"));
 
             _switch = new(circuit, nodeA, _internalPin);
 
-            _mutualInductor = new(circuit, _internalPin, nodeB, nodeC, nodeD);
-            _mutualInductor.N = Ratio;
+            _primaryCoil = new(circuit, _internalPin, nodeB) { Inductance = 0.1 };
+            _secondaryCoil = new(circuit, nodeC, nodeD) { Inductance = Ratio * Ratio * 0.1 };
+
+            _primaryCoil.CoupleTo(_secondaryCoil, 0.98);
         }
 
         public override void UpdateState(Circuit circuit)
@@ -120,11 +123,13 @@ namespace Hardwired.Objects.Electrical
                 _switch?.UpdateState();
             }
 
-            if (_mutualInductor != null)
+            if (_secondaryCoil != null)
             {
-                _mutualInductor.N = Ratio;
-                _mutualInductor?.UpdateState();
+                _secondaryCoil.Inductance = Ratio * Ratio * 0.1;
+                _secondaryCoil?.UpdateState();
             }
+
+            _primaryCoil?.UpdateState();
         }
 
         public override void ApplyState(Circuit circuit)
@@ -132,14 +137,15 @@ namespace Hardwired.Objects.Electrical
             base.ApplyState(circuit);
 
             _switch?.ApplyState();
-            _mutualInductor?.ApplyState();
+            _primaryCoil?.ApplyState();
+            _secondaryCoil?.ApplyState();
 
-            PrimaryVoltage = _mutualInductor?.PrimaryVoltageDelta ?? 0f;
-            SecondaryVoltage = _mutualInductor?.SecondaryVoltageDelta ?? 0f;
-            PrimaryCurrent = _mutualInductor?.PrimaryCurrent ?? 0f;
-            SecondaryCurrent = _mutualInductor?.SecondaryCurrent ?? 0f;
-            PrimaryApparentPower = _mutualInductor?.PrimaryPower.Magnitude ?? 0f;
-            SecondaryApparentPower = _mutualInductor?.SecondaryPower.Magnitude ?? 0f;
+            PrimaryVoltage = _primaryCoil?.VoltageDelta ?? 0f;
+            SecondaryVoltage = _secondaryCoil?.VoltageDelta ?? 0f;
+            PrimaryCurrent = _primaryCoil?.Current ?? 0f;
+            SecondaryCurrent = _secondaryCoil?.Current ?? 0f;
+            PrimaryApparentPower = _primaryCoil?.Power.Magnitude ?? 0f;
+            SecondaryApparentPower = _secondaryCoil?.Power.Magnitude ?? 0f;
 
             Device?.SetPowerFromThread(InputCableNetwork, Device?.OnOff == true);
         }
@@ -148,17 +154,14 @@ namespace Hardwired.Objects.Electrical
         {
             base.RemoveFrom(circuit);
 
-            if (circuit == _mutualInductor?.Circuit)
+            if (circuit == _primaryCoil?.Circuit)
             {
-                _mutualInductor?.Dispose();
-                _mutualInductor = null;
+                _primaryCoil?.Dispose();
+                _primaryCoil = null;
 
-                _internalPin?.Dispose();
-                _internalPin = null;
-            }
+                _secondaryCoil?.Dispose();
+                _secondaryCoil = null;
 
-            if (circuit == _switch?.Circuit)
-            {
                 _switch?.Dispose();
                 _switch = null;
 
