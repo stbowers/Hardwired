@@ -73,8 +73,9 @@ namespace Hardwired.Simulation.Electrical.Elements
         {
             Assert.AreEqual(Circuit, other.Circuit);
 
-            var m = new MutualInductance(Circuit, this, other, couplingFactor);
+            var m = new MutualInductance(this, other, couplingFactor);
             _mutualInductances.Add(m);
+            other._mutualInductances.Add(m);
         }
 
         public override void UpdateState()
@@ -84,6 +85,7 @@ namespace Hardwired.Simulation.Electrical.Elements
             // Update all mutual inductances
             foreach (var m in _mutualInductances)
             {
+                // Only update mutual inductances for which this is the "primary" inductor, so we don't double-update
                 m.UpdateState();
             }
 
@@ -116,40 +118,38 @@ namespace Hardwired.Simulation.Electrical.Elements
 
         private class MutualInductance : IDisposable
         {
-            private Circuit _circuit;
-            private MutualInductor _a { get; }
-            private MutualInductor _b { get; }
-            private double _k { get; }
+            public MutualInductor InductorA { get; }
+            public MutualInductor InductorB { get; }
+            private double CouplingCoefficient { get; }
 
             private double? _appliedWM;
 
-
-            public MutualInductance(Circuit circuit, MutualInductor a, MutualInductor b, double k)
+            public MutualInductance(MutualInductor a, MutualInductor b, double k)
             {
-                _circuit = circuit;
-                _a = a;
-                _b = b;
-                _k = k;
+                InductorA = a;
+                InductorB = b;
+                CouplingCoefficient = k;
             }
 
             public void Dispose()
             {
                 RemoveState();
 
-                _a._mutualInductances.Remove(this);
+                InductorA._mutualInductances.Remove(this);
+                InductorB._mutualInductances.Remove(this);
             }
 
             public void UpdateState()
             {
-                var w = 2f * Math.PI * _circuit.Frequency;
-                var m = _k * Math.Sqrt(_a.Inductance * _b.Inductance);
+                var w = 2f * Math.PI * InductorA.Circuit.Frequency;
+                var m = CouplingCoefficient * Math.Sqrt(InductorA.Inductance * InductorB.Inductance);
                 var wM = w * m;
 
                 if (_appliedWM.HasValue && Math.Abs(_appliedWM.Value - wM) < 0.1) { return; }
 
                 RemoveState();
 
-                _circuit.Solver.AddMutualInductance(_a._i, _b._i, wM);
+                InductorA.Circuit.Solver.AddMutualInductance(InductorA._i, InductorB._i, wM);
                 _appliedWM = wM;
             }
 
@@ -157,7 +157,7 @@ namespace Hardwired.Simulation.Electrical.Elements
             {
                 if (_appliedWM != null)
                 {
-                    _circuit.Solver.AddMutualInductance(_a._i, _b._i, -_appliedWM.Value);
+                    InductorA.Circuit.Solver.AddMutualInductance(InductorA._i, InductorB._i, -_appliedWM.Value);
 
                     _appliedWM = null;
                 }

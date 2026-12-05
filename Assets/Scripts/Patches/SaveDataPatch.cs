@@ -12,6 +12,8 @@ namespace Hardwired.Patches
         [HarmonyPatch(typeof(XmlSaveLoad), nameof(XmlSaveLoad.AddExtraTypes))]
         public static void Prefix(ref List<Type> extraTypes)
         {
+            extraTypes.Add(typeof(ElectricalBoxSaveData));
+            extraTypes.Add(typeof(ElectricalBoxTerminalBlockSaveData));
             extraTypes.Add(typeof(JunctionBoxSaveData));
             extraTypes.Add(typeof(JunctionBoxTerminalBlockSaveData));
         }

@@ -225,8 +225,8 @@ namespace Hardwired.Objects.Electrical
                 ne.ApplyState();
                 PowerDraw += ne.Power.Real;
                 PowerFactor += ne.PowerFactor;
-                VoltageDelta += ne.VoltageDelta;
-                CurrentDraw += ne.Current;
+                VoltageDelta += ne.VoltageDelta.Magnitude;
+                CurrentDraw += ne.Current.Magnitude;
             }
 
             // Average power factor & voltage

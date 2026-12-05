@@ -17,6 +17,7 @@ namespace Hardwired.Patches
         [HarmonyPostfix, HarmonyPatch(typeof(ImGuiInWorldManager), nameof(ImGuiInWorldManager.DrawDebugActions))]
         public static void Postfix_DrawDebugActions()
         {
+            ElectricalBox.DrawImGui();
             JunctionBox.DrawImGui();
 
             if (Hardwired.RenderDebugOverlay)
