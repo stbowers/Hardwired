@@ -408,7 +408,7 @@ namespace Hardwired.Objects.Electrical
             bool shouldBreak = breakChance >= UnityEngine.Random.Range(0f, 1f);
             if (shouldBreak)
             {
-                //Cable?.Break();
+                Cable?.Break();
                 Hardwired.LogDebug($"Burning cable (too hot/too much current!) -- i: {Current} | T: {Temperature}");
             }
 
@@ -428,7 +428,7 @@ namespace Hardwired.Objects.Electrical
                 shouldBreak = breakChance >= UnityEngine.Random.Range(0f, 1f);
                 if (shouldBreak)
                 {
-                    //Cable?.Break();
+                    Cable?.Break();
                     Hardwired.LogDebug($"Burning cable (too much voltage!) -- V: {MaximumVoltage} / {MaximumVoltageRating} (I = {Current} A)");
                 }
             }

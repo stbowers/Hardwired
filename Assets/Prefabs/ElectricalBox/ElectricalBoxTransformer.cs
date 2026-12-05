@@ -141,8 +141,6 @@ namespace Hardwired.Prefabs.JunctionBox
 
             EnsureInitialized(circuit);
 
-            Hardwired.LogDebug($"JunctionBoxTransformer.UpdateState() -- P_A: {PrimaryNodeA?.DebugName}, P_B: {PrimaryNodeB?.DebugName}, S_A: {SecondaryNodeA?.DebugName}, S_B: {SecondaryNodeB?.DebugName}");
-
             // Since L = k * N^2, and `Ratio` is the windings ratio between the coils, the inductance ratio will be `Ratio * Ratio`
             double primaryInductance = 10;
             double secondaryInductance = Ratio * Ratio * primaryInductance;

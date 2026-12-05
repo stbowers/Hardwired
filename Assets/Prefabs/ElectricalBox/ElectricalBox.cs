@@ -349,7 +349,7 @@ namespace Hardwired.Prefabs.JunctionBox
 
                 var fromEndpoint = new CableSpan.Endpoint(HardwiredCableComponent, fromConnection);
                 var fromConductor = ElectricalBoxTerminalBlock.GetConductorType(fromTerminal);
-                var fromNode = fromCableSpan.GetNode(fromEndpoint, fromConductor);
+                var fromNode = fromCableSpan.GetOrCreateNode(fromEndpoint, fromConductor);
 
                 ElectricalBoxTransformer transformer = transformerCoil.GetComponent<ElectricalBoxTransformer>();
 
