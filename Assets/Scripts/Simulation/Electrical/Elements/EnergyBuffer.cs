@@ -106,7 +106,7 @@ namespace Hardwired.Simulation.Electrical.Elements
             set => _nortonEquivalent.Resistance = value;
         }
 
-        public EnergyBuffer(Circuit circuit, RefCounted<MNASolver.Unknown>? nodeA, RefCounted<MNASolver.Unknown>? nodeB) : base(circuit, nodeA, nodeB)
+        public EnergyBuffer(Circuit circuit, MNASolver.Unknown nodeA, MNASolver.Unknown nodeB) : base(circuit, nodeA, nodeB)
         {
             _nortonEquivalent = new(circuit, nodeA, nodeB);
         }

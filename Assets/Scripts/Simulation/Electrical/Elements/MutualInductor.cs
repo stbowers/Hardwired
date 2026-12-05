@@ -38,27 +38,27 @@ namespace Hardwired.Simulation.Electrical.Elements
 
         public override Complex Current => Circuit.Solver.GetValueOrDefault(_i);
 
-        public MutualInductor(Circuit circuit, RefCounted<MNASolver.Unknown>? nodeA, RefCounted<MNASolver.Unknown>? nodeB) : base(circuit, nodeA, nodeB)
+        public MutualInductor(Circuit circuit, MNASolver.Unknown nodeA, MNASolver.Unknown nodeB) : base(circuit, nodeA, nodeB)
         {
-            circuit.Solver.AddResistance(NodeA?.Value, null, Resistor.R_OPEN);
-            circuit.Solver.AddResistance(NodeB?.Value, null, Resistor.R_OPEN);
+            circuit.Solver.AddResistance(NodeA, MNASolver.Unknown.GROUND, Resistor.R_OPEN);
+            circuit.Solver.AddResistance(NodeB, MNASolver.Unknown.GROUND, Resistor.R_OPEN);
 
-            _i = circuit.Solver.AddUnknownInductorCurrent(NodeA?.Value, NodeB?.Value);
+            _i = circuit.Solver.AddUnknownInductorCurrent(NodeA, NodeB);
         }
 
         public override void Dispose()
         {
             RemoveState();
 
-            Circuit.Solver.AddResistance(NodeA?.Value, null, -Resistor.R_OPEN);
-            Circuit.Solver.AddResistance(NodeB?.Value, null, -Resistor.R_OPEN);
+            Circuit.Solver.AddResistance(NodeA, MNASolver.Unknown.GROUND, -Resistor.R_OPEN);
+            Circuit.Solver.AddResistance(NodeB, MNASolver.Unknown.GROUND, -Resistor.R_OPEN);
 
             foreach (var m in _mutualInductances.ToList())
             {
                 m.Dispose();
             }
 
-            _i?.Dispose();
+            _i.RemoveReference();
             _i = null!;
 
             base.Dispose();

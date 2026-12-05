@@ -14,7 +14,7 @@ namespace Hardwired.Simulation.Electrical.Elements
 
         public override Complex Current => _resistor.Current;
 
-        public Switch(Circuit circuit, RefCounted<MNASolver.Unknown>? nodeA, RefCounted<MNASolver.Unknown>? nodeB) : base(circuit, nodeA, nodeB)
+        public Switch(Circuit circuit, MNASolver.Unknown nodeA, MNASolver.Unknown nodeB) : base(circuit, nodeA, nodeB)
         {
             _resistor = new(circuit, nodeA, nodeB);
         }

@@ -67,7 +67,7 @@ namespace Hardwired.Simulation.Electrical.Elements
         /// </summary>
         public override Complex Current => -CurrentShort - _resistor.Current;
 
-        public NortonEquivalent(Circuit circuit, RefCounted<MNASolver.Unknown>? nodeA, RefCounted<MNASolver.Unknown>? nodeB) : base(circuit, nodeA, nodeB)
+        public NortonEquivalent(Circuit circuit, MNASolver.Unknown nodeA, MNASolver.Unknown nodeB) : base(circuit, nodeA, nodeB)
         {
             _currentSource = new(circuit, nodeA, nodeB);
             _resistor = new(circuit, nodeB, nodeA);

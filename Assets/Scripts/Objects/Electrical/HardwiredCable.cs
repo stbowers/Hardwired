@@ -220,10 +220,10 @@ namespace Hardwired.Objects.Electrical
         {
             if (JunctionType == JunctionType.Parallel)
             {
-                RefCounted<MNASolver.Unknown>? line1Node = null;
-                RefCounted<MNASolver.Unknown>? line2Node = null;
-                RefCounted<MNASolver.Unknown>? line3Node = null;
-                RefCounted<MNASolver.Unknown>? neutralNode = null;
+                MNASolver.Unknown? line1Node = null;
+                MNASolver.Unknown? line2Node = null;
+                MNASolver.Unknown? line3Node = null;
+                MNASolver.Unknown? neutralNode = null;
 
                 foreach (var connection in Cable.OpenEnds)
                 {
@@ -265,8 +265,8 @@ namespace Hardwired.Objects.Electrical
             else if (JunctionType == JunctionType.Series)
             {
                 // Input connections
-                RefCounted<MNASolver.Unknown>? firstNeutralNode = null;
-                RefCounted<MNASolver.Unknown>? lastPositiveNode = null;
+                MNASolver.Unknown? firstNeutralNode = null;
+                MNASolver.Unknown? lastPositiveNode = null;
                 for (int i = 0; i < Cable.OpenEnds.Count - 1; i++)
                 {
                     var connection = Cable.OpenEnds[i];
@@ -408,7 +408,7 @@ namespace Hardwired.Objects.Electrical
             bool shouldBreak = breakChance >= UnityEngine.Random.Range(0f, 1f);
             if (shouldBreak)
             {
-                Cable?.Break();
+                //Cable?.Break();
                 Hardwired.LogDebug($"Burning cable (too hot/too much current!) -- i: {Current} | T: {Temperature}");
             }
 
@@ -428,7 +428,7 @@ namespace Hardwired.Objects.Electrical
                 shouldBreak = breakChance >= UnityEngine.Random.Range(0f, 1f);
                 if (shouldBreak)
                 {
-                    Cable?.Break();
+                    //Cable?.Break();
                     Hardwired.LogDebug($"Burning cable (too much voltage!) -- V: {MaximumVoltage} / {MaximumVoltageRating} (I = {Current} A)");
                 }
             }
@@ -444,7 +444,7 @@ namespace Hardwired.Objects.Electrical
 
                 if (Current > iLimit)
                 {
-                    fuse.Break();
+                    //fuse.Break();
                     Hardwired.LogDebug($"Breaking fuse -- i: {Current} | iLimit: {iLimit}, PowerBreak: {fuse.PowerBreak}");
                 }
             }

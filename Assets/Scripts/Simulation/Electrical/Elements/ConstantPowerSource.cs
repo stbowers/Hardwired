@@ -76,7 +76,7 @@ namespace Hardwired.Simulation.Electrical.Elements
             }
         }
 
-        public ConstantPowerSource(Circuit circuit, RefCounted<MNASolver.Unknown>? nodeA, RefCounted<MNASolver.Unknown>? nodeB) : base(circuit, nodeA, nodeB)
+        public ConstantPowerSource(Circuit circuit, MNASolver.Unknown nodeA, MNASolver.Unknown nodeB) : base(circuit, nodeA, nodeB)
         {
             _resistor = new(circuit, nodeA, nodeB);
         }
@@ -154,7 +154,7 @@ namespace Hardwired.Simulation.Electrical.Elements
 
             // Calculate current to "add" to the resistor to get the target non-linear current
             var di = _i - _resistor.Current;
-            Circuit?.Solver.AddNonlinearCurrent(NodeA?.Value, NodeB?.Value, di, dIdV, dIdVConjugate);
+            Circuit?.Solver.AddNonlinearCurrent(NodeA, NodeB, di, dIdV, dIdVConjugate);
         }
     }
 }

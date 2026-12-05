@@ -26,10 +26,10 @@ namespace Hardwired.Tests.Simulation.Electrical.Elements
 
             var circuit = new Circuit();
 
-            var nodeA = RefCounted.Create(circuit.Solver.AddUnknown());
+            var nodeA = circuit.Solver.AddUnknown();
 
-            var iSource = new CurrentSource(circuit, nodeA, null) { SourceCurrent = i };
-            var resistor = new Resistor(circuit, nodeA, null) { Resistance = r };
+            var iSource = new CurrentSource(circuit, nodeA, MNASolver.Unknown.GROUND) { SourceCurrent = i };
+            var resistor = new Resistor(circuit, nodeA, MNASolver.Unknown.GROUND) { Resistance = r };
 
             circuit.ProcessTick();
 
@@ -49,10 +49,10 @@ namespace Hardwired.Tests.Simulation.Electrical.Elements
 
             var circuit = new Circuit();
 
-            var nodeA = RefCounted.Create(circuit.Solver.AddUnknown());
+            var nodeA = circuit.Solver.AddUnknown();
 
-            var vSource = new VoltageSource(circuit, nodeA, null) { SourceVoltage = v };
-            var resistor = new Resistor(circuit, nodeA, null) { Resistance = r };
+            var vSource = new VoltageSource(circuit, nodeA, MNASolver.Unknown.GROUND) { SourceVoltage = v };
+            var resistor = new Resistor(circuit, nodeA, MNASolver.Unknown.GROUND) { Resistance = r };
 
             circuit.ProcessTick();
 

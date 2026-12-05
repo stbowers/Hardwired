@@ -12,6 +12,7 @@ using Hardwired.Simulation.Electrical.Elements;
 using Hardwired.Utility.Extensions;
 using MathNet.Numerics;
 using Objects.Pipes;
+using TerrainSystem;
 using UnityEngine;
 
 namespace Hardwired.Objects.Electrical
@@ -83,8 +84,17 @@ namespace Hardwired.Objects.Electrical
             {
                 return;
             }
-            
-            _switch?.Dispose();
+
+            if (_switch != null)
+            {
+                RemoveFrom(_switch.Circuit);
+            }
+
+            if (nodeA == null || nodeB == null)
+            {
+                return;
+            }
+
             _switch = new(circuit, nodeA, nodeB);
         }
 

@@ -16,12 +16,12 @@ namespace Hardwired.Simulation.Electrical.Elements
         /// <summary>
         /// The node for pin "A". By convention this is usually the positive pin
         /// </summary>
-        public virtual RefCounted<MNASolver.Unknown>? NodeA { get; }
+        public virtual MNASolver.Unknown NodeA { get; }
 
         /// <summary>
         /// The node for pin "B". By convention this is usually the negative pin
         /// </summary>
-        public virtual RefCounted<MNASolver.Unknown>? NodeB { get; }
+        public virtual MNASolver.Unknown NodeB { get; }
 
         /// <summary>
         /// The current flowing from node A to B
@@ -34,12 +34,12 @@ namespace Hardwired.Simulation.Electrical.Elements
         /// <summary>
         /// The voltage at node "A", compared to a common reference (i.e. ground)
         /// </summary>
-        public virtual Complex VoltageA => Circuit.Solver.GetValueOrDefault(NodeA?.Value);
+        public virtual Complex VoltageA => Circuit.Solver.GetValueOrDefault(NodeA);
         
         /// <summary>
         /// The voltage at node "B", compared to a common reference (i.e. ground)
         /// </summary>
-        public virtual Complex VoltageB => Circuit.Solver.GetValueOrDefault(NodeB?.Value);
+        public virtual Complex VoltageB => Circuit.Solver.GetValueOrDefault(NodeB);
 
         /// <summary>
         /// The voltage delta between nodes A and B
@@ -67,20 +67,22 @@ namespace Hardwired.Simulation.Electrical.Elements
             }
         }
 
-        public DipoleCircuitElementBase(Circuit circuit, RefCounted<MNASolver.Unknown>? nodeA, RefCounted<MNASolver.Unknown>? nodeB) : base(circuit)
+        public DipoleCircuitElementBase(Circuit circuit, MNASolver.Unknown nodeA, MNASolver.Unknown nodeB) : base(circuit)
         {
-            NodeA = nodeA?.Clone();
-            NodeB = nodeB?.Clone();
+            NodeA = nodeA;
+            NodeA.AddReference();
+            NodeB = nodeB;
+            NodeB.AddReference();
         }
 
         public override void Dispose()
         {
             base.Dispose();
 
-            NodeA?.Dispose();
-            NodeB?.Dispose();
+            NodeA.RemoveReference();
+            NodeB.RemoveReference();
         }
 
-        string ICircuitElement.DebugInfo() => $"A: {NodeA?.Value.Index ?? -1}, B: {NodeB?.Value.Index ?? -1}";
+        string ICircuitElement.DebugInfo() => $"A: {NodeA.DebugName}, B: {NodeB.DebugName}";
     }
 }

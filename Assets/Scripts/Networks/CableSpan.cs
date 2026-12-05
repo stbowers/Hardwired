@@ -65,16 +65,16 @@ namespace Hardwired.Networks
         /// </summary>
         public class Conductor : IDisposable
         {
-            public RefCounted<MNASolver.Unknown>? NodeA { get; set; }
+            public MNASolver.Unknown? NodeA { get; set; }
 
-            public RefCounted<MNASolver.Unknown>? NodeB { get; set; }
+            public MNASolver.Unknown? NodeB { get; set; }
 
             public Resistor? Resistor { get; set; }
 
             public void Dispose()
             {
-                NodeA?.Dispose();
-                NodeB?.Dispose();
+                NodeA?.RemoveReference();
+                NodeB?.RemoveReference();
                 Resistor?.Dispose();
             }
         }
@@ -169,7 +169,7 @@ namespace Hardwired.Networks
 
         public Circuit Circuit { get; private set; }
 
-        public RefCounted<MNASolver.Unknown>? CommonNode { get; private set; }
+        public MNASolver.Unknown? CommonNode { get; private set; } = MNASolver.Unknown.GROUND;
 
         public CableSpan(Circuit circuit)
         {
@@ -207,7 +207,7 @@ namespace Hardwired.Networks
             // If using 3-phase power, we must have a fully simulated neutral line to allow for unbalanced return currents...
             if (Line1 != null && Line2 != null)
             {
-                CommonNode?.Dispose();
+                CommonNode?.RemoveReference();
                 CommonNode = null;
                 NeutralLine ??= new();
             }
@@ -221,8 +221,8 @@ namespace Hardwired.Networks
         private void UpdateConductor(Conductor conductor, double resistance)
         {
             // Ensure both nodes are allocated
-            conductor.NodeA ??= new(Circuit.Solver.AddUnknown("CableSpan::UpdateConductor"));
-            conductor.NodeB ??= new(Circuit.Solver.AddUnknown("CableSpan::UpdateConductor"));
+            conductor.NodeA ??= Circuit.Solver.AddUnknown("CableSpanNodeVoltage");
+            conductor.NodeB ??= Circuit.Solver.AddUnknown("CableSpanNodeVoltage");
 
             // Ensure resistor is allocated
             conductor.Resistor ??= new Resistor(Circuit, conductor.NodeA, conductor.NodeB);
@@ -260,7 +260,7 @@ namespace Hardwired.Networks
             NeutralLine?.Dispose();
             NeutralLine = null;
 
-            CommonNode?.Dispose();
+            CommonNode?.RemoveReference();
             CommonNode = null;
         }
 
@@ -360,15 +360,12 @@ namespace Hardwired.Networks
 
         /// <summary>
         /// Get the solver node for the given connection to this span for the given conductor.
-        /// Creates the conductor/node if it does not yet exist.
-        /// 
-        /// May return `null` (common ground) for the neutral connector, if the neutral line is not being simulated.
         /// </summary>
         /// <param name="connection"></param>
         /// <param name="conductorType"></param>
         /// <returns></returns>
         /// <exception cref="InvalidOperationException"></exception>
-        public RefCounted<MNASolver.Unknown>? GetNode(Endpoint endpoint, ConductorType conductorType)
+        public MNASolver.Unknown? GetNode(Endpoint endpoint, ConductorType conductorType)
         {
             // If getting the "neutral" line, but no neutral line has actually been set,
             // return the "common node"
@@ -395,18 +392,18 @@ namespace Hardwired.Networks
             }
         }
 
-        public RefCounted<MNASolver.Unknown>? GetOrCreateNode(Endpoint endpoint, ConductorType conductorType)
+        public MNASolver.Unknown GetOrCreateNode(Endpoint endpoint, ConductorType conductorType)
         {
             var node = GetNode(endpoint, conductorType);
 
             // Always create non-neutral nodes if they're not already created
             if (node == null && conductorType != ConductorType.Neutral)
             {
-                node = new(Circuit.Solver.AddUnknown("CableSpan::GetOrCreateNode"));
+                node = Circuit.Solver.AddUnknown("CableSpanNodeVoltage");
                 SetNode(node, endpoint, conductorType);
             }
 
-            return node;
+            return node ?? MNASolver.Unknown.GROUND;
         }
 
         /// <summary>
@@ -416,7 +413,7 @@ namespace Hardwired.Networks
         /// <param name="connection"></param>
         /// <param name="conductorType"></param>
         /// <exception cref="InvalidOperationException"></exception>
-        public void SetNode(RefCounted<MNASolver.Unknown> node, Endpoint endpoint, ConductorType conductorType)
+        public void SetNode(MNASolver.Unknown node, Endpoint endpoint, ConductorType conductorType)
         {
             // Get current node first
             var currentNode = GetNode(endpoint, conductorType);
@@ -428,7 +425,7 @@ namespace Hardwired.Networks
             }
 
             // Dispose current node before replacing
-            currentNode?.Dispose();
+            currentNode?.RemoveReference();
 
             // Performance optimization - if setting the "neutral" line, but only one phase
             // is in use, use a single "common node" rather than a pair of nodes connected by resistor.
@@ -438,7 +435,8 @@ namespace Hardwired.Networks
             // may be unbalanced with the three phases.
             if (conductorType == ConductorType.Neutral && NeutralLine == null && Line2 == null && Line3 == null)
             {
-                CommonNode = node.Clone();
+                CommonNode = node;
+                CommonNode.AddReference();
                 return;
             }
 
@@ -448,13 +446,15 @@ namespace Hardwired.Networks
 
             if (endpoint == EndpointA || peer == EndpointA)
             {
-                conductor.NodeA = node.Clone();
+                conductor.NodeA = node;
+                conductor.NodeA.AddReference();
                 conductor.Resistor?.Dispose();
                 conductor.Resistor = null;
             }
             else if (endpoint == EndpointB || peer == EndpointB)
             {
-                conductor.NodeB = node.Clone();
+                conductor.NodeB = node;
+                conductor.NodeB.AddReference();
                 conductor.Resistor?.Dispose();
                 conductor.Resistor = null;
             }
@@ -554,7 +554,7 @@ namespace Hardwired.Networks
 
             if (conductor != null)
             {
-                debugText.AppendLine($"{conductorType} Nodes: [{conductor.NodeA?.Value.Index ?? -1}, {conductor.NodeB?.Value.Index ?? -1}]");
+                debugText.AppendLine($"{conductorType} Nodes: [{conductor.NodeA?.DebugName}, {conductor.NodeB?.DebugName}]");
                 debugText.AppendLine($"{conductorType} Resistance: {conductor.Resistor?.Resistance.ToStringPrefix("Ω")}");
                 debugText.AppendLine($"{conductorType} Current: {conductor.Resistor?.Current.ToStringPrefix("A")}");
 
@@ -564,10 +564,10 @@ namespace Hardwired.Networks
                 debugText.AppendLine($"{conductorType} Voltage (to ground): {vAvg.ToStringPrefix("V")}");
             }
 
-            if (conductorType == ConductorType.Neutral && (NeutralLine == null || CommonNode != null))
+            if (conductorType == ConductorType.Neutral && CommonNode != null)
             {
-                var vComm = Circuit.Solver.GetValueOrDefault(CommonNode?.Value);
-                debugText.AppendLine($"CommonNode: {CommonNode?.Value.Index ?? -1}");
+                var vComm = Circuit.Solver.GetValueOrDefault(CommonNode);
+                debugText.AppendLine($"CommonNode: {CommonNode.DebugName}");
                 debugText.AppendLine($"CommonNode Voltage (to ground): {vComm.ToStringPrefix("V")}");
             }
         }

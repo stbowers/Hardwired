@@ -17,16 +17,16 @@ namespace Hardwired.Simulation.Electrical.Elements
 
         public Complex SourceVoltage { get; set; }
 
-        public VoltageSource(Circuit circuit, RefCounted<MNASolver.Unknown>? nodeA, RefCounted<MNASolver.Unknown>? nodeB) : base(circuit, nodeA, nodeB)
+        public VoltageSource(Circuit circuit, MNASolver.Unknown nodeA, MNASolver.Unknown nodeB) : base(circuit, nodeA, nodeB)
         {
-            Circuit.Solver.AddVoltageSource(NodeB?.Value, NodeA?.Value, ref _i);
+            Circuit.Solver.AddVoltageSource(NodeB, NodeA, ref _i);
         }
 
         public override void Dispose()
         {
             base.Dispose();
 
-            _i?.Dispose();
+            _i.RemoveReference();
         }
 
         public override void UpdateState()

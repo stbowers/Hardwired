@@ -27,18 +27,18 @@ namespace Hardwired.Simulation.Electrical.Elements
 
         public override Complex Current => VoltageDelta / Resistance;
 
-        public Resistor(Circuit circuit, RefCounted<MNASolver.Unknown>? nodeA, RefCounted<MNASolver.Unknown>? nodeB) : base(circuit, nodeA, nodeB)
+        public Resistor(Circuit circuit, MNASolver.Unknown nodeA, MNASolver.Unknown nodeB) : base(circuit, nodeA, nodeB)
         {
-            circuit.Solver.AddResistance(NodeA?.Value, null, R_OPEN);
-            circuit.Solver.AddResistance(NodeB?.Value, null, R_OPEN);
+            circuit.Solver.AddResistance(NodeA, MNASolver.Unknown.GROUND, R_OPEN);
+            circuit.Solver.AddResistance(NodeB, MNASolver.Unknown.GROUND, R_OPEN);
         }
 
         public override void Dispose()
         {
             RemoveState();
 
-            Circuit.Solver.AddResistance(NodeA?.Value, null, -R_OPEN);
-            Circuit.Solver.AddResistance(NodeB?.Value, null, -R_OPEN);
+            Circuit.Solver.AddResistance(NodeA, MNASolver.Unknown.GROUND, -R_OPEN);
+            Circuit.Solver.AddResistance(NodeB, MNASolver.Unknown.GROUND, -R_OPEN);
 
             base.Dispose();
         }
@@ -53,7 +53,7 @@ namespace Hardwired.Simulation.Electrical.Elements
 
             if (Resistance > 0f)
             {
-                Circuit.Solver.AddResistance(NodeA?.Value, NodeB?.Value, Resistance);
+                Circuit.Solver.AddResistance(NodeA, NodeB, Resistance);
                 _appliedResistance = Resistance;
             }
         }
@@ -67,7 +67,7 @@ namespace Hardwired.Simulation.Electrical.Elements
         {
             if (_appliedResistance != null)
             {
-                Circuit.Solver.AddResistance(NodeA?.Value, NodeB?.Value, -_appliedResistance.Value);
+                Circuit.Solver.AddResistance(NodeA, NodeB, -_appliedResistance.Value);
                 _appliedResistance = null;
             }
         }

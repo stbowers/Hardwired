@@ -154,10 +154,15 @@ namespace Hardwired.Networks
         {
             HashSet<ElectricalComponent> components = new();
 
+            // Add components from this network
             components.AddRange(cableNetwork.DeviceList.SelectMany(d => d.GetComponents<ElectricalComponent>()));
             components.AddRange(cableNetwork.CableList.SelectMany(d => d.GetComponents<ElectricalComponent>()));
             components.AddRange(cableNetwork.FuseList.SelectMany(d => d.GetComponents<ElectricalComponent>()));
             components.AddRange(cableNetwork.BatteryList.SelectMany(d => d.GetComponents<ElectricalComponent>()));
+
+            // Add components "hosted" by another component (i.e. internal components placed with LibConstruct, etc)
+            components.AddRange(cableNetwork.DeviceList.OfType<IHardwiredElectricalComponentHost>().SelectMany(host => host.GetHostedComponents()));
+            components.AddRange(cableNetwork.CableList.OfType<IHardwiredElectricalComponentHost>().SelectMany(host => host.GetHostedComponents()));
 
             foreach (var component in components)
             {

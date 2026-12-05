@@ -32,7 +32,7 @@ namespace Hardwired.Simulation.Electrical.Elements
             }
         }
 
-        public CurrentSource(Circuit circuit, RefCounted<MNASolver.Unknown>? nodeA, RefCounted<MNASolver.Unknown>? nodeB) : base(circuit, nodeA, nodeB)
+        public CurrentSource(Circuit circuit, MNASolver.Unknown nodeA, MNASolver.Unknown nodeB) : base(circuit, nodeA, nodeB)
         {
         }
 
@@ -51,7 +51,7 @@ namespace Hardwired.Simulation.Electrical.Elements
 
             RemoveState();
 
-            Circuit.Solver.AddCurrent(NodeB?.Value, NodeA?.Value, SourceCurrent);
+            Circuit.Solver.AddCurrent(NodeB, NodeA, SourceCurrent);
             _appliedCurrent = SourceCurrent;
         }
 
@@ -64,7 +64,7 @@ namespace Hardwired.Simulation.Electrical.Elements
         {
             if (_appliedCurrent != null)
             {
-                Circuit.Solver.AddCurrent(NodeB?.Value, NodeA?.Value, -_appliedCurrent.Value);
+                Circuit.Solver.AddCurrent(NodeB, NodeA, -_appliedCurrent.Value);
                 _appliedCurrent = null;
             }
         }

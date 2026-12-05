@@ -118,6 +118,11 @@ namespace Hardwired.Objects.Electrical
                 PowerOutput.ConnectionType &= (NetworkType)~ConnectionExtensions.HardwiredPowerType.ThreePhase;
             }
 
+            if (nodeA == null || nodeB == null)
+            {
+                return;
+            }
+
             _nortonEquivalents = new NortonEquivalent[] {
                 new(circuit, nodeA, nodeB)
             };
@@ -148,6 +153,11 @@ namespace Hardwired.Objects.Electrical
             {
                 PowerOutput.ConnectionType &= (NetworkType)~ConnectionExtensions.HardwiredPowerType.SinglePhase;
                 PowerOutput.ConnectionType |= (NetworkType)ConnectionExtensions.HardwiredPowerType.ThreePhase;
+            }
+
+            if (nodeA == null || nodeB == null || nodeC == null || commonNode == null)
+            {
+                return;
             }
 
             _nortonEquivalents = new NortonEquivalent[] {

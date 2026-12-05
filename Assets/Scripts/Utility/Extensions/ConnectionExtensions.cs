@@ -55,7 +55,7 @@ namespace Hardwired.Objects
             _cableSpan.AddOrUpdate(connection, weakReference);
         }
 
-        public static RefCounted<MNASolver.Unknown>? GetNode(this Connection connection, Circuit circuit, CableSpan.ConductorType conductorType)
+        public static MNASolver.Unknown? GetNode(this Connection connection, Circuit circuit, CableSpan.ConductorType conductorType)
         {
             var peer = connection.GetPeer();
             var cableSpan = peer?.GetCableSpan();

@@ -23,10 +23,10 @@ namespace Hardwired.Tests.Simulation.Electrical.Elements
         {
             var circuit = new Circuit();
 
-            var nodeA = RefCounted.Create(circuit.Solver.AddUnknown());
+            var nodeA = circuit.Solver.AddUnknown();
 
-            var iSource = new CurrentSource(circuit, nodeA, null) { SourceCurrent = i };
-            var resistor = new Resistor(circuit, nodeA, null) { Resistance = r };
+            var iSource = new CurrentSource(circuit, nodeA, MNASolver.Unknown.GROUND) { SourceCurrent = i };
+            var resistor = new Resistor(circuit, nodeA, MNASolver.Unknown.GROUND) { Resistance = r };
 
             circuit.ProcessTick();
 
@@ -50,10 +50,10 @@ namespace Hardwired.Tests.Simulation.Electrical.Elements
             // ---- Set up circuit
             var circuit = new Circuit();
 
-            var nodeA = RefCounted.Create(circuit.Solver.AddUnknown());
+            var nodeA = circuit.Solver.AddUnknown();
 
-            var iSource = new NortonEquivalent(circuit, nodeA, null) { CurrentShort = i, Resistance = r };
-            var iSink = new CurrentSource(circuit, nodeA, null);
+            var iSource = new NortonEquivalent(circuit, nodeA, MNASolver.Unknown.GROUND) { CurrentShort = i, Resistance = r };
+            var iSink = new CurrentSource(circuit, nodeA, MNASolver.Unknown.GROUND);
 
             // No load
             iSink.SourceCurrent = 0;
@@ -94,10 +94,10 @@ namespace Hardwired.Tests.Simulation.Electrical.Elements
         {
             var circuit = new Circuit();
 
-            var nodeA = RefCounted.Create(circuit.Solver.AddUnknown());
+            var nodeA = circuit.Solver.AddUnknown();
 
-            var iSource = new CurrentSource(circuit, nodeA, null) { SourceCurrent = i };
-            var resistor = new Resistor(circuit, nodeA, null) { Resistance = 100 };
+            var iSource = new CurrentSource(circuit, nodeA, MNASolver.Unknown.GROUND) { SourceCurrent = i };
+            var resistor = new Resistor(circuit, nodeA, MNASolver.Unknown.GROUND) { Resistance = 100 };
 
             circuit.ProcessTick();
 

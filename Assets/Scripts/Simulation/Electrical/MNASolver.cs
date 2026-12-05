@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Threading;
@@ -45,7 +46,7 @@ namespace Hardwired.Simulation.Electrical
         /// </summary>
         private const double MIN_TOLERANCE = 0.0001;
 
-        private List<Unknown> _unknownValues = new();
+        private List<InternalUnknown> _unknownValues = new();
 
         /// <summary>
         /// Flag to indicate that the next solve needs to fully re-calculate the initial state, rather than
@@ -123,8 +124,6 @@ namespace Hardwired.Simulation.Electrical
         /// <summary>
         /// Adds the given admittance value between the given nodes.
         /// 
-        /// If either node is null, it is assumed to be the common ground node.
-        /// 
         /// Admittance is a complex value that describes the ability of electricity to flow between two points.
         /// The real part represents conductance (i.e. reciprocal of resistance).
         /// The imaginary part represents susceptance (i.e. reciprocal of reactance).
@@ -134,25 +133,25 @@ namespace Hardwired.Simulation.Electrical
         /// <param name="n"></param>
         /// <param name="m"></param>
         /// <param name="a"></param>
-        public void AddAdmittance(Unknown? a, Unknown? b, Complex value)
+        public void AddAdmittance(Unknown a, Unknown b, Complex value)
         {
-            Assert.IsTrue(a == null || a.Solver == this);
-            Assert.IsTrue(b == null || b.Solver == this);
+            Debug.Assert(a == Unknown.GROUND || a.Solver == this);
+            Debug.Assert(b == Unknown.GROUND || b.Solver == this);
 
-            if (a != null)
+            if (a.Index != null)
             {
-                A[a.Index, a.Index] += value;
+                A[a.Index.Value, a.Index.Value] += value;
             }
 
-            if (b != null)
+            if (b.Index != null)
             {
-                A[b.Index, b.Index] += value;
+                A[b.Index.Value, b.Index.Value] += value;
             }
 
-            if (a != null && b != null)
+            if (a.Index != null && b.Index != null)
             {
-                A[a.Index, b.Index] -= value;
-                A[b.Index, a.Index] -= value;
+                A[a.Index.Value, b.Index.Value] -= value;
+                A[b.Index.Value, a.Index.Value] -= value;
             }
 
             InvalidateTopology();
@@ -163,43 +162,35 @@ namespace Hardwired.Simulation.Electrical
         /// Impedance is a complex value representing the resistance to current.
         /// The real part of impedance is resistance.
         /// The imaginary part of impedance is reactance.
-        /// 
-        /// If n is null, it is assumed to be the common ground node.
         /// </summary>
         /// <param name="n"></param>
         /// <param name="m"></param>
         /// <param name="value"></param>
-        public void AddImpedance(Unknown? a, Unknown? b, Complex value)
+        public void AddImpedance(Unknown a, Unknown b, Complex value)
             => AddAdmittance(a, b, 1f / value);
 
         /// <summary>
         /// Adds the given resistance value between the given nodes.
         /// Resistance is the real part of impedence, and represents the resistance to current flow.
-        /// 
-        /// If n is null, it is assumed to be the common ground node.
         /// </summary>
         /// <param name="n"></param>
         /// <param name="m"></param>
         /// <param name="value"></param>
-        public void AddResistance(Unknown? a, Unknown? b, double value)
+        public void AddResistance(Unknown a, Unknown b, double value)
             => AddImpedance(a, b, new Complex(value, 0));
 
         /// <summary>
         /// Adds the given reactance value between the given nodes.
         /// Reactance is the imaginary part of impedence, and represents the resistance to change in current flow.
-        /// 
-        /// If n is null, it is assumed to be the common ground node.
         /// </summary>
         /// <param name="n"></param>
         /// <param name="m"></param>
         /// <param name="value"></param>
-        public void AddReactance(Unknown? a, Unknown? b, double value)
+        public void AddReactance(Unknown a, Unknown b, double value)
             => AddImpedance(a, b, new Complex(0, value));
 
         /// <summary>
         /// Adds a voltage source to the system of equations, representing the equation `V(m) - V(n) = z[v]`.
-        /// 
-        /// If either `n` or `m` is null, it is assumed to be the common ground node.
         /// 
         /// Must be called when initializing the solver, as this method modifies the A matrix.
         /// 
@@ -207,31 +198,32 @@ namespace Hardwired.Simulation.Electrical
         /// </summary>
         /// <param name="a"></param>
         /// <param name="b"></param>
-        public void AddVoltageSource(Unknown? a, Unknown? b, [NotNull] ref Unknown? i)
+        public void AddVoltageSource(Unknown a, Unknown b, [NotNull] ref Unknown? i)
         {
-            Assert.IsTrue(a == null || a.Solver == this);
-            Assert.IsTrue(b == null || b.Solver == this);
-            Assert.IsTrue(i == null || i.Solver == this);
+            Debug.Assert(a == Unknown.GROUND || a.Solver == this);
+            Debug.Assert(b == Unknown.GROUND || b.Solver == this);
+            Debug.Assert(i == null || i.Solver == this);
 
             // Add an unknown for the current
             i ??= AddUnknown(type: "VSourceCurrent");
+            Debug.Assert(i.Index != null);
 
-            if (a != null)
+            if (a.Index != null)
             {
                 // V(n) ... = V
-                A[i.Index, a.Index] = -1;
+                A[i.Index.Value, a.Index.Value] = -1;
 
                 // Add the voltage source's current to the destination node
-                A[a.Index, i.Index] = -1;
+                A[a.Index.Value, i.Index.Value] = -1;
             }
 
-            if (b != null)
+            if (b.Index != null)
             {
                 // ... -V(m) = V
-                A[i.Index, b.Index] = 1;
+                A[i.Index.Value, b.Index.Value] = 1;
 
                 // Subtract the voltage source's current from the source node
-                A[b.Index, i.Index] = 1;
+                A[b.Index.Value, i.Index.Value] = 1;
             }
 
             InvalidateTopology();
@@ -249,23 +241,24 @@ namespace Hardwired.Simulation.Electrical
         /// I(a) = 0 = ... + I(i) -- current "leaving" a node is positive, by convention
         /// I(b) = 0 = ... - I(i)
         /// </summary>
-        public Unknown AddUnknownInductorCurrent(Unknown? a, Unknown? b)
+        public Unknown AddUnknownInductorCurrent(Unknown a, Unknown b)
         {
-            Assert.IsTrue(a == null || a.Solver == this);
-            Assert.IsTrue(b == null || b.Solver == this);
+            Debug.Assert(a == Unknown.GROUND || a.Solver == this);
+            Debug.Assert(b == Unknown.GROUND || b.Solver == this);
 
             Unknown i = AddUnknown(type: "InductorCurrent");
+            Debug.Assert(i.Index.HasValue);
 
-            if (a != null)
+            if (a.Index != null)
             {
-                A[a.Index, i.Index] += 1;
-                A[i.Index, a.Index] += 1;
+                A[a.Index.Value, i.Index.Value] += 1;
+                A[i.Index.Value, a.Index.Value] += 1;
             }
 
-            if (b != null)
+            if (b.Index != null)
             {
-                A[b.Index, i.Index] -= 1;
-                A[i.Index, b.Index] -= 1;
+                A[b.Index.Value, i.Index.Value] -= 1;
+                A[i.Index.Value, b.Index.Value] -= 1;
             }
 
             return i;
@@ -278,9 +271,9 @@ namespace Hardwired.Simulation.Electrical
         /// <param name="wL"></param>
         public void AddSelfInductance(Unknown i, double wL)
         {
-            Assert.IsTrue(i.Solver == this);
+            Debug.Assert(i.Index.HasValue && i.Solver == this);
 
-            A[i.Index, i.Index] -= new Complex(0, wL);
+            A[i.Index.Value, i.Index.Value] -= new Complex(0, wL);
         }
 
         /// <summary>
@@ -291,11 +284,11 @@ namespace Hardwired.Simulation.Electrical
         /// <param name="wM"></param>
         public void AddMutualInductance(Unknown i1, Unknown i2, double wM)
         {
-            Assert.IsTrue(i1.Solver == this);
-            Assert.IsTrue(i2.Solver == this);
+            Debug.Assert(i1.Index.HasValue && i1.Solver == this);
+            Debug.Assert(i2.Index.HasValue && i2.Solver == this);
 
-            A[i1.Index, i2.Index] -= new Complex(0, wM);
-            A[i2.Index, i1.Index] -= new Complex(0, wM);
+            A[i1.Index.Value, i2.Index.Value] -= new Complex(0, wM);
+            A[i2.Index.Value, i1.Index.Value] -= new Complex(0, wM);
         }
 
         /// <summary>
@@ -305,15 +298,15 @@ namespace Hardwired.Simulation.Electrical
         /// </summary>
         /// <param name="v"></param>
         /// <param name="value"></param>
-        public void SetVoltage(Unknown? i, Complex value)
+        public void SetVoltage(Unknown i, Complex value)
         {
-            Assert.IsTrue(i == null || i.Solver == this);
+            Debug.Assert(i == Unknown.GROUND || i.Solver == this);
 
-            if (i == null) { return; }
+            if (i.Index == null) { return; }
 
             // Set input voltage to the given value
-            var oldValue = Z[i.Index, 0];
-            Z[i.Index, 0] = value;
+            var oldValue = Z[i.Index.Value, 0];
+            Z[i.Index.Value, 0] = value;
 
             // If voltage has changed significantly, invalidate the circuit topology and force a full solve
             if ((oldValue - value).Magnitude > 0.1)
@@ -324,25 +317,23 @@ namespace Hardwired.Simulation.Electrical
 
         /// <summary>
         /// Sets the current between two nodes to a specific value, repersenting a current source in the circuit.
-        /// 
-        /// If either n or m is null, it is assumed to be the common ground node.
         /// </summary>
         /// <param name="a"></param>
         /// <param name="b"></param>
         /// <param name="i"></param>
-        public void AddCurrent(Unknown? a, Unknown? b, Complex value)
+        public void AddCurrent(Unknown a, Unknown b, Complex value)
         {
-            Assert.IsTrue(a == null || a.Solver == this);
-            Assert.IsTrue(b == null || b.Solver == this);
+            Debug.Assert(a == Unknown.GROUND || a.Solver == this);
+            Debug.Assert(b == Unknown.GROUND || b.Solver == this);
 
-            if (a != null)
+            if (a.Index != null)
             {
-                Z[a.Index, 0] -= value;
+                Z[a.Index.Value, 0] -= value;
             }
 
-            if (b != null)
+            if (b.Index != null)
             {
-                Z[b.Index, 0] += value;
+                Z[b.Index.Value, 0] += value;
             }
 
             InvalidateTopology();
@@ -366,46 +357,46 @@ namespace Hardwired.Simulation.Electrical
         /// <param name="dIdVConjugate">
         /// The evaluation of the partial derivative of I(v) with respect to conjugate(v) for the current value of v.
         /// </param>
-        public void AddNonlinearCurrent(Unknown? a, Unknown? b, Complex i, Complex dIdV, Complex dIdVConjugate)
+        public void AddNonlinearCurrent(Unknown a, Unknown b, Complex i, Complex dIdV, Complex dIdVConjugate)
         {
-            Assert.IsTrue(a == null || a.Solver == this);
-            Assert.IsTrue(b == null || b.Solver == this);
+            Debug.Assert(a == Unknown.GROUND || a.Solver == this);
+            Debug.Assert(b == Unknown.GROUND || b.Solver == this);
 
-            if (a != null)
+            if (a.Index != null)
             {
-                F[a.Index, 0] += i;
+                F[a.Index.Value, 0] += i;
 
                 // J[a, a] += C
-                Jr[a.Index, a.Index] += (dIdV + dIdVConjugate).Real;
-                Jr[a.Index + A.RowCount, a.Index] += (dIdV + dIdVConjugate).Imaginary;
-                Jr[a.Index, a.Index + A.RowCount] += -(dIdV - dIdVConjugate).Imaginary;
-                Jr[a.Index + A.RowCount, a.Index + A.RowCount] += (dIdV - dIdVConjugate).Real;
+                Jr[a.Index.Value, a.Index.Value] += (dIdV + dIdVConjugate).Real;
+                Jr[a.Index.Value + A.RowCount, a.Index.Value] += (dIdV + dIdVConjugate).Imaginary;
+                Jr[a.Index.Value, a.Index.Value + A.RowCount] += -(dIdV - dIdVConjugate).Imaginary;
+                Jr[a.Index.Value + A.RowCount, a.Index.Value + A.RowCount] += (dIdV - dIdVConjugate).Real;
             }
 
-            if (b != null)
+            if (b.Index != null)
             {
-                F[b.Index, 0] -= i;
+                F[b.Index.Value, 0] -= i;
 
                 // J[b, b] += C
-                Jr[b.Index, b.Index] += (dIdV + dIdVConjugate).Real;
-                Jr[b.Index + A.RowCount, b.Index] += (dIdV + dIdVConjugate).Imaginary;
-                Jr[b.Index, b.Index + A.RowCount] += -(dIdV - dIdVConjugate).Imaginary;
-                Jr[b.Index + A.RowCount, b.Index + A.RowCount] += (dIdV - dIdVConjugate).Real;
+                Jr[b.Index.Value, b.Index.Value] += (dIdV + dIdVConjugate).Real;
+                Jr[b.Index.Value + A.RowCount, b.Index.Value] += (dIdV + dIdVConjugate).Imaginary;
+                Jr[b.Index.Value, b.Index.Value + A.RowCount] += -(dIdV - dIdVConjugate).Imaginary;
+                Jr[b.Index.Value + A.RowCount, b.Index.Value + A.RowCount] += (dIdV - dIdVConjugate).Real;
             }
 
-            if (a != null && b != null)
+            if (a.Index != null && b.Index != null)
             {
                 // J[a, b] -= C
-                Jr[a.Index, b.Index] -= (dIdV + dIdVConjugate).Real;
-                Jr[a.Index + A.RowCount, b.Index] -= (dIdV + dIdVConjugate).Imaginary;
-                Jr[a.Index, b.Index + A.RowCount] -= -(dIdV - dIdVConjugate).Imaginary;
-                Jr[a.Index + A.RowCount, b.Index + A.RowCount] -= (dIdV - dIdVConjugate).Real;
+                Jr[a.Index.Value, b.Index.Value] -= (dIdV + dIdVConjugate).Real;
+                Jr[a.Index.Value + A.RowCount, b.Index.Value] -= (dIdV + dIdVConjugate).Imaginary;
+                Jr[a.Index.Value, b.Index.Value + A.RowCount] -= -(dIdV - dIdVConjugate).Imaginary;
+                Jr[a.Index.Value + A.RowCount, b.Index.Value + A.RowCount] -= (dIdV - dIdVConjugate).Real;
 
                 // J[b, a] -= C
-                Jr[b.Index, a.Index] -= (dIdV + dIdVConjugate).Real;
-                Jr[b.Index + A.RowCount, a.Index] -= (dIdV + dIdVConjugate).Imaginary;
-                Jr[b.Index, a.Index + A.RowCount] -= -(dIdV - dIdVConjugate).Imaginary;
-                Jr[b.Index + A.RowCount, a.Index + A.RowCount] -= (dIdV - dIdVConjugate).Real;
+                Jr[b.Index.Value, a.Index.Value] -= (dIdV + dIdVConjugate).Real;
+                Jr[b.Index.Value + A.RowCount, a.Index.Value] -= (dIdV + dIdVConjugate).Imaginary;
+                Jr[b.Index.Value, a.Index.Value + A.RowCount] -= -(dIdV - dIdVConjugate).Imaginary;
+                Jr[b.Index.Value + A.RowCount, a.Index.Value + A.RowCount] -= (dIdV - dIdVConjugate).Real;
             }
         }
 
@@ -532,11 +523,11 @@ namespace Hardwired.Simulation.Electrical
 
         public Unknown[] AddUnknowns(int count, string type = "NodeVoltage")
         {
-            Unknown[] newUnknowns = new Unknown[count];
+            InternalUnknown[] newUnknowns = new InternalUnknown[count];
 
             for (int i = 0; i < count; i++)
             {
-                newUnknowns[i] = new(this) { Index = _unknownValues.Count, Type = type };
+                newUnknowns[i] = new(this, type, _unknownValues.Count);
                 _unknownValues.Add(newUnknowns[i]);
             }
 
@@ -556,9 +547,9 @@ namespace Hardwired.Simulation.Electrical
             return newUnknowns;
         }
 
-        private void RemoveUnknown(Unknown? unknown)
+        private void RemoveUnknown(InternalUnknown unknown)
         {
-            if (unknown == null || unknown.Index < 0) { return; }
+            if (unknown.Index == null || unknown.Index < 0) { return; }
 
             if (!_unknownValues.Remove(unknown))
             {
@@ -569,9 +560,9 @@ namespace Hardwired.Simulation.Electrical
             var n = _unknownValues.Count;
 
             // Remove row/column, but keep rest of matrix intact
-            A = A.RemoveRowColumn(unknown.Index, unknown.Index);
-            X = X.RemoveRow(unknown.Index);
-            Z = Z.RemoveRow(unknown.Index);
+            A = A.RemoveRowColumn(unknown.Index.Value, unknown.Index.Value);
+            X = X.RemoveRow(unknown.Index.Value);
+            Z = Z.RemoveRow(unknown.Index.Value);
 
             // Just resize (will be fully re-calculated at each step, no need to keep values)
             Jr = Jr.Resize(2*n, 2*n);
@@ -581,12 +572,12 @@ namespace Hardwired.Simulation.Electrical
             _dxr = _dxr.Resize(2*n, 1);
 
             // re-index remaining unknowns
-            for (int i = unknown.Index; i < _unknownValues.Count; i++)
+            for (int i = unknown.Index.Value; i < _unknownValues.Count; i++)
             {
-                _unknownValues[i].Index = i;
+                _unknownValues[i].SetIndex(i);
             }
 
-            unknown.Index = -1;
+            unknown.SetIndex(null);
 
             InvalidateTopology();
         }
@@ -607,14 +598,14 @@ namespace Hardwired.Simulation.Electrical
         /// </summary>
         /// <param name="unknown"></param>
         /// <returns></returns>
-        public Complex? GetValue(Unknown? unknown)
+        public Complex? GetValue(Unknown unknown)
         {
-            Assert.IsTrue(unknown == null || unknown.Solver == this);
+            Debug.Assert(unknown == Unknown.GROUND || unknown.Solver == this);
 
-            if (unknown == null) { return null; }
+            if (unknown.Index == null) { return null; }
             if (unknown.Index < 0 || unknown.Index >= X.RowCount) { return null; }
 
-            var val = X[unknown.Index, 0];
+            var val = X[unknown.Index.Value, 0];
 
             if (val.IsNaN()) { return null; }
 
@@ -626,7 +617,7 @@ namespace Hardwired.Simulation.Electrical
         /// </summary>
         /// <param name="unknown"></param>
         /// <returns></returns>
-        public Complex GetValueOrDefault(Unknown? unknown)
+        public Complex GetValueOrDefault(Unknown unknown)
         {
             Complex? value = GetValue(unknown);
 
@@ -747,11 +738,57 @@ namespace Hardwired.Simulation.Electrical
         /// - Node voltages
         /// - Branch currents (i.e. for voltage source, transformer, etc)
         /// </summary>
-        public class Unknown : IDisposable
+        public abstract class Unknown
+        {
+            public static readonly Unknown GROUND = new GroundUnknown();
+
+            public abstract MNASolver? Solver { get; }
+
+            /// <summary>
+            /// Index of this unknown in the MNA solver matricies.
+            /// Can be `null` to indicate the "ground" node (which is not actually in the matricies since
+            /// it is not a real "unknown", as it's voltage is always 0V by definition).
+            /// </summary>
+            public abstract int? Index { get; }
+
+            public abstract string Type { get; }
+
+            public virtual string DebugName => $"{Type}[{Index ?? -1}]";
+
+            public abstract void AddReference();
+
+            public abstract void RemoveReference();
+        }
+
+        /// <summary>
+        /// Implementation of `Unknown` abstract class for the "ground" node.
+        /// The ground node isn't actually simulated, since it's voltage is always 0, but it is useful to be able to reference it as if it was a real node.
+        /// </summary>
+        private class GroundUnknown : Unknown
+        {
+            public override MNASolver? Solver => null;
+
+            public override int? Index => null;
+
+            public override string Type => "GroundNode";
+
+            public override string DebugName => "GroundNode";
+
+            public override void AddReference() { }
+
+            public override void RemoveReference() { }
+        }
+
+        /// <summary>
+        /// Implementation of `Unknown` for "real" nodes in the solver
+        /// </summary>
+        private class InternalUnknown : Unknown
         {
             private WeakReference<MNASolver>? _solverRef;
+            private int? _index;
+            private int _references = 1;
 
-            public MNASolver? Solver {
+            public override MNASolver? Solver {
                 get
                 {
                     if (_solverRef?.TryGetTarget(out var value) == true)
@@ -763,20 +800,39 @@ namespace Hardwired.Simulation.Electrical
                 }
             }
 
-            public int Index;
+            public override int? Index => _index;
 
-            public string Type = string.Empty;
+            public override string Type { get; }
 
-            public string DebugName => $"{Type}[{Index}]";
-
-            public Unknown(MNASolver solver)
+            public InternalUnknown(MNASolver solver, string type, int index)
             {
+                _index = index;
+                Type = type;
+
                 _solverRef = new(solver);
             }
 
-            public void Dispose()
+            public void SetIndex(int? index)
             {
-                var solverRef = Interlocked.Exchange(ref _solverRef!, null);
+                _index = index;
+            }
+
+            public override void AddReference()
+            {
+                Interlocked.Increment(ref _references);
+            }
+
+            public override void RemoveReference()
+            {
+                if (Interlocked.Decrement(ref _references) == 0)
+                {
+                    RemoveFromSolver();
+                }
+            }
+
+            private void RemoveFromSolver()
+            {
+                var solverRef = Interlocked.Exchange(ref _solverRef, null);
                 if (solverRef?.TryGetTarget(out var solver) == true)
                 {
                     solver.RemoveUnknown(this);

@@ -84,6 +84,11 @@ namespace Hardwired.Objects.Electrical
                 RemoveFrom(_energyBuffer.Circuit);
             }
 
+            if (nodeA == null || nodeB == null)
+            {
+                return;
+            }
+
             _energyBuffer?.Dispose();
             _energyBuffer = new(circuit, nodeA, nodeB);
             _energyBuffer.NortonEquivalent.Frequency = PowerProfile.Frequency;

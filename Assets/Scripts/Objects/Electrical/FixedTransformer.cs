@@ -23,7 +23,7 @@ namespace Hardwired.Objects.Electrical
         private Switch? _switch;
         private MutualInductor? _primaryCoil;
         private MutualInductor? _secondaryCoil;
-        private RefCounted<MNASolver.Unknown>? _internalPin;
+        private MNASolver.Unknown? _internalPin;
 
         public double Ratio => (Device as Assets.Scripts.Objects.Electrical.Transformer)?.Setting ?? 0.0;
 
@@ -101,7 +101,12 @@ namespace Hardwired.Objects.Electrical
                 RemoveFrom(_primaryCoil.Circuit);
             }
 
-            _internalPin ??= new(circuit.Solver.AddUnknown("FixedTransformerInternalPin"));
+            if (nodeA == null || nodeB == null || nodeC == null || nodeD == null)
+            {
+                return;
+            }
+
+            _internalPin ??= circuit.Solver.AddUnknown("FixedTransformerInternalPin");
 
             _switch = new(circuit, nodeA, _internalPin);
 
@@ -165,7 +170,7 @@ namespace Hardwired.Objects.Electrical
                 _switch?.Dispose();
                 _switch = null;
 
-                _internalPin?.Dispose();
+                _internalPin?.RemoveReference();
                 _internalPin = null;
             }
         }
