@@ -316,8 +316,6 @@ namespace Hardwired.Prefabs.JunctionBox
 
         private void AddConnection(Interactable fromTerminal, Interactable toTerminal)
         {
-            _connections.Add((fromTerminal, toTerminal));
-
             if (fromTerminal.Parent is ElectricalBoxTerminalBlock && toTerminal.Parent is ElectricalBoxTerminalBlock)
             {
                 HardwiredCableComponent.CustomConnections.Add(new HardwiredCable.CustomJunctionConnection
@@ -328,8 +326,20 @@ namespace Hardwired.Prefabs.JunctionBox
                     ToConductor = ElectricalBoxTerminalBlock.GetConductorType(toTerminal),
                 });
             }
-            else if (fromTerminal.Parent is ElectricalBoxTerminalBlock && toTerminal.Parent is ElectricalBoxTransformerCoil transformerCoil)
+            else if (fromTerminal.Parent is ElectricalBoxTransformerCoil || toTerminal.Parent is ElectricalBoxTransformerCoil)
             {
+                // If connecion was made in reverse ("from" transformer to terminal block, swap the from and to terminals)
+                if (fromTerminal.Parent is ElectricalBoxTransformerCoil)
+                {
+                    var tmp = toTerminal;
+                    toTerminal = fromTerminal;
+                    fromTerminal = tmp;
+                }
+
+                // Cast the "to" terminal's parent into a transformer coil (should always work because of if check and swap above)
+                var transformerCoil = toTerminal.Parent as ElectricalBoxTransformerCoil;
+                System.Diagnostics.Debug.Assert(transformerCoil != null);
+
                 var fromConnection = GetConnectionForTerminal(fromTerminal);
                 var fromCableSpan = fromConnection?.GetCableSpan();
 
@@ -341,8 +351,6 @@ namespace Hardwired.Prefabs.JunctionBox
                 var fromEndpoint = new CableSpan.Endpoint(HardwiredCableComponent, fromConnection);
                 var fromConductor = ElectricalBoxTerminalBlock.GetConductorType(fromTerminal);
                 var fromNode = fromCableSpan.GetNode(fromEndpoint, fromConductor);
-
-                bool primary = toTerminal.Action <= InteractableType.Button4;
 
                 ElectricalBoxTransformer transformer = transformerCoil.GetComponent<ElectricalBoxTransformer>();
 
@@ -373,6 +381,9 @@ namespace Hardwired.Prefabs.JunctionBox
                     transformer.SecondaryNodeC = fromNode;
                 }
             }
+
+            // Add to list of connections to render
+            _connections.Add((fromTerminal, toTerminal));
         }
 
         private List<(Interactable from, Interactable to)> _connections = new();
