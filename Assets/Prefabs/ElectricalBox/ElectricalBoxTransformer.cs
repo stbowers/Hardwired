@@ -66,6 +66,8 @@ namespace Hardwired.Prefabs.JunctionBox
             }
 
             stringBuilder.AppendLine($"N: {Ratio}");
+            stringBuilder.AppendLine($"L1: {_primaryCoilA?.Inductance}:{_primaryCoilB?.Inductance}");
+            stringBuilder.AppendLine($"L2: {_secondaryCoilA?.Inductance}:{_secondaryCoilB?.Inductance}");
             stringBuilder.AppendLine($"ΔV(In): {PrimaryVoltage.ToStringPrefix(InputCircuit?.Frequency, "V", "yellow")} | ΔV(Out): {SecondaryVoltage.ToStringPrefix(InputCircuit?.Frequency, "V", "yellow")}");
             stringBuilder.AppendLine($"I(In): {PrimaryCurrent.ToStringPrefix(InputCircuit?.Frequency, "A", "yellow")} | I(Out): {SecondaryCurrent.ToStringPrefix(InputCircuit?.Frequency, "A", "yellow")}");
             stringBuilder.AppendLine($"P(In): {PrimaryApparentPower.ToStringPrefix("VA", "yellow")} | P(Out): {SecondaryApparentPower.ToStringPrefix("VA", "yellow")}");
@@ -141,31 +143,37 @@ namespace Hardwired.Prefabs.JunctionBox
 
             Hardwired.LogDebug($"JunctionBoxTransformer.UpdateState() -- P_A: {PrimaryNodeA?.DebugName}, P_B: {PrimaryNodeB?.DebugName}, S_A: {SecondaryNodeA?.DebugName}, S_B: {SecondaryNodeB?.DebugName}");
 
+            // Since L = k * N^2, and `Ratio` is the windings ratio between the coils, the inductance ratio will be `Ratio * Ratio`
+            double primaryInductance = 10;
+            double secondaryInductance = Ratio * Ratio * primaryInductance;
 
-            if (_secondaryCoilA != null && _secondaryCoilB != null)
-            {
-                _secondaryCoilA.Inductance = Ratio * Ratio * 5;
-                _secondaryCoilB.Inductance = Ratio * Ratio * 5;
-            }
-            else if (_secondaryCoilA != null)
-            {
-                _secondaryCoilA.Inductance = Ratio * Ratio * 10;
-            }
-
-            if (_primaryCoilA != null && _primaryCoilB != null)
-            {
-                _primaryCoilA.Inductance = 5;
-                _primaryCoilB.Inductance = 5;
-            }
-            else if (_primaryCoilA != null)
-            {
-                _primaryCoilA.Inductance = 10;
-            }
+            UpdateCoilInductance(_primaryCoilA, _primaryCoilB, PrimaryNodeB, primaryInductance);
+            UpdateCoilInductance(_secondaryCoilA, _secondaryCoilB, SecondaryNodeB, secondaryInductance);
 
             _secondaryCoilA?.UpdateState();
             _secondaryCoilB?.UpdateState();
             _primaryCoilA?.UpdateState();
             _primaryCoilB?.UpdateState();
+        }
+
+        private void UpdateCoilInductance(MutualInductor? coilA, MutualInductor? coilB, MNASolver.Unknown? nodeB, double inductance)
+        {
+            // If coil "a" is connected to node B (center), it should get 1/4 of the inductance (since it has half the windings, and L = k * N^2)
+            if (coilA != null && coilA.NodeB == nodeB)
+            {
+                coilA.Inductance = inductance / 4.0;
+            }
+            // Otherwise, coil "a" represents the full coil (from node A to C), so it gets the full inductance
+            else if (coilA != null)
+            {
+                coilA.Inductance = inductance;
+            }
+
+            // If coil "b" is present, it always represents only half the coil (never the full coil)
+            if (coilB != null)
+            {
+                coilB.Inductance = inductance / 4.0;
+            }
         }
 
         public override void ApplyState(Circuit circuit)

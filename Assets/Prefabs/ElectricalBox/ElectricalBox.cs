@@ -34,7 +34,6 @@ namespace Hardwired.Prefabs.JunctionBox
         private HardwiredCable? _hardwiredCableComponent;
         private List<Connection> _boardConnections = new();
         private Interactable? _creatingWireStartTeriminal;
-        private CableSpan.ConductorType? _creatingWireStartConductor;
 
         public static readonly PseudoNetworkType<ElectricalBox> PseudoNetworkType = new();
 
@@ -99,12 +98,12 @@ namespace Hardwired.Prefabs.JunctionBox
 
             saveData.Board = BoardHostHooks.SerializeBoard(this, Board);
 
-            saveData.JunctionConnections.AddRange(HardwiredCableComponent.CustomConnections.Select(connection => new ElectricalBoxConnectionSaveData
+            saveData.Connections.AddRange(_connections.Select(connection => new ElectricalBoxConnectionSaveData
             {
-                FromConnection = OpenEnds.IndexOf(connection.From),
-                FromConductorType = connection.FromConductor,
-                ToConnection = OpenEnds.IndexOf(connection.To),
-                ToConductorType = connection.ToConductor,
+                FromReferenceId = connection.from.Parent.ReferenceId,
+                FromInteraction = connection.from.Action,
+                ToReferenceId = connection.to.Parent.ReferenceId,
+                ToInteraction = connection.to.Action,
             }));
         }
 
@@ -119,13 +118,18 @@ namespace Hardwired.Prefabs.JunctionBox
 
             BoardHostHooks.DeserializeBoard(this, saveData.Board, out _board, BoardOrigin);
 
-            HardwiredCableComponent.CustomConnections.AddRange(saveData.JunctionConnections.Select(connection => new HardwiredCable.CustomJunctionConnection
+            foreach (var connection in saveData.Connections)
             {
-                From = OpenEnds[connection.FromConnection],
-                FromConductor = connection.FromConductorType,
-                To = OpenEnds[connection.ToConnection],
-                ToConductor = connection.ToConductorType,
-            }));
+                var fromParent = Referencable.Find(connection.FromReferenceId) as Structure;
+                var fromInteraction = fromParent?.Interactables.FirstOrDefault(interaction => interaction.Action == connection.FromInteraction);
+                var toParent = Referencable.Find(connection.ToReferenceId) as Structure;
+                var toInteraction = toParent?.Interactables.FirstOrDefault(interaction => interaction.Action == connection.ToInteraction);
+
+                if (fromInteraction != null && toInteraction != null)
+                {
+                    AddConnection(fromInteraction, toInteraction);
+                }
+            }
         }
 
         public override void OnFinishedLoad()
@@ -259,14 +263,23 @@ namespace Hardwired.Prefabs.JunctionBox
 
             // Render each connection wire
             Vector3 wireOffset = Vector3.zero;
-            foreach (var connection in HardwiredCableComponent.CustomConnections)
+            foreach (var connection in _connections)
             {
                 ImGuiExtensions.Rendering.LineThickness = 4;
-                ImGuiExtensions.Rendering.RenderingColor = CableSpan.GetLineDebugRenderColor(connection.FromConductor);
+
+                if (connection.from.Parent is ElectricalBoxTerminalBlock)
+                {
+                    var fromConductorType = ElectricalBoxTerminalBlock.GetConductorType(connection.from);
+                    ImGuiExtensions.Rendering.RenderingColor = CableSpan.GetLineDebugRenderColor(fromConductorType);
+                }
+                else
+                {
+                    ImGuiExtensions.Rendering.RenderingColor = ImGuiColor.Integer.Orange;
+                }
 
                 // Get start & end points
-                Vector3 startPoint = GetTerminalConnectionPosition(connection.From, connection.FromConductor) + wireOffset;
-                Vector3 endPoint = GetTerminalConnectionPosition(connection.To, connection.ToConductor) + wireOffset;
+                Vector3 startPoint = GetTerminalConnectionPosition(connection.from) + wireOffset;
+                Vector3 endPoint = GetTerminalConnectionPosition(connection.to) + wireOffset;
             
                 ImGuiExtensions.Rendering.DrawLineSimple(startPoint, endPoint);
 
@@ -276,20 +289,19 @@ namespace Hardwired.Prefabs.JunctionBox
         }
 
         /// <summary>
-        /// Gets the world position for the "terminal" of the given connection for the given wireType, for rendering wires inside the junction box.
+        /// Gets the world position that wires should render to/from for the given "terminal", for rendering wires inside the junction box.
         /// </summary>
         /// <returns></returns>
-        private Vector3 GetTerminalConnectionPosition(Connection connection, CableSpan.ConductorType wireType)
+        private Vector3 GetTerminalConnectionPosition(Interactable terminal)
         {
-            float DistanceTo(ElectricalBoxTerminalBlock terminalBlock)
+            if (terminal.Parent is ElectricalBoxTerminalBlock terminalBlock)
             {
-                return (terminalBlock.transform.position - connection.Transform.position).magnitude;
+                var connection = GetConnectionForTerminal(terminal);
+                var wireType = ElectricalBoxTerminalBlock.GetConductorType(terminal);
+                return terminalBlock?.GetTerminalConnectionPosition(connection, wireType) ?? Vector3.zero;
             }
-
-            // Get terminal block closest to the given connection
-            ElectricalBoxTerminalBlock? terminalBlock = Board?.Structures.OfType<ElectricalBoxTerminalBlock>().OrderBy(DistanceTo).FirstOrDefault();
-
-            return terminalBlock?.GetTerminalConnectionPosition(connection, wireType) ?? Vector3.zero;
+            
+            return terminal.Collider.bounds.center;
         }
 
         private Connection GetConnectionForTerminal(Interactable terminal)
@@ -302,16 +314,18 @@ namespace Hardwired.Prefabs.JunctionBox
             return OpenEnds.OrderBy(DistanceTo).First();
         }
 
-        private void AddConnection(Interactable fromTerminal, CableSpan.ConductorType fromConductor, Interactable toTerminal, CableSpan.ConductorType toConductor)
+        private void AddConnection(Interactable fromTerminal, Interactable toTerminal)
         {
+            _connections.Add((fromTerminal, toTerminal));
+
             if (fromTerminal.Parent is ElectricalBoxTerminalBlock && toTerminal.Parent is ElectricalBoxTerminalBlock)
             {
                 HardwiredCableComponent.CustomConnections.Add(new HardwiredCable.CustomJunctionConnection
                 {
                     From = GetConnectionForTerminal(fromTerminal),
-                    FromConductor = fromConductor,
+                    FromConductor = ElectricalBoxTerminalBlock.GetConductorType(fromTerminal),
                     To = GetConnectionForTerminal(toTerminal),
-                    ToConductor = toConductor,
+                    ToConductor = ElectricalBoxTerminalBlock.GetConductorType(toTerminal),
                 });
             }
             else if (fromTerminal.Parent is ElectricalBoxTerminalBlock && toTerminal.Parent is ElectricalBoxTransformerCoil transformerCoil)
@@ -325,11 +339,10 @@ namespace Hardwired.Prefabs.JunctionBox
                 }
 
                 var fromEndpoint = new CableSpan.Endpoint(HardwiredCableComponent, fromConnection);
+                var fromConductor = ElectricalBoxTerminalBlock.GetConductorType(fromTerminal);
                 var fromNode = fromCableSpan.GetNode(fromEndpoint, fromConductor);
 
                 bool primary = toTerminal.Action <= InteractableType.Button4;
-
-                _customTransformerConnections.Add((fromConnection, fromConductor, transformerCoil, primary, toConductor));
 
                 ElectricalBoxTransformer transformer = transformerCoil.GetComponent<ElectricalBoxTransformer>();
 
@@ -362,8 +375,7 @@ namespace Hardwired.Prefabs.JunctionBox
             }
         }
 
-
-        private List<(Connection from, CableSpan.ConductorType fromConductor, ElectricalBoxTransformerCoil coil, bool primary, CableSpan.ConductorType inductorConductor)> _customTransformerConnections = new();
+        private List<(Interactable from, Interactable to)> _connections = new();
 
         /// <summary>
         /// Called from JunctionBoxTerminalBlock to handle interactions with a terminal in the junction box.
@@ -373,7 +385,7 @@ namespace Hardwired.Prefabs.JunctionBox
         /// <param name="conductorType"></param>
         /// <param name="doAction"></param>
         /// <returns></returns>
-        public DelayedActionInstance InteractWithTerminal(Interactable terminal, CableSpan.ConductorType conductorType, bool doAction)
+        public DelayedActionInstance InteractWithTerminal(Interactable terminal, bool doAction)
         {
             DelayedActionInstance actionMessage = new()
             {
@@ -391,14 +403,13 @@ namespace Hardwired.Prefabs.JunctionBox
                 return actionMessage.Succeed();
             }
 
-            if (_creatingWireStartTeriminal == null || _creatingWireStartConductor == null)
+            if (_creatingWireStartTeriminal == null)
             {
                 _creatingWireStartTeriminal = terminal;
-                _creatingWireStartConductor = conductorType;
             }
             else
             {
-                AddConnection(_creatingWireStartTeriminal, _creatingWireStartConductor.Value, terminal, conductorType);
+                AddConnection(_creatingWireStartTeriminal, terminal);
                 _creatingWireStartTeriminal = null;
             }
 

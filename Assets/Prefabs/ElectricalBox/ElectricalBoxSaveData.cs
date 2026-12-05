@@ -17,23 +17,23 @@ namespace Hardwired.Prefabs.JunctionBox
         public PlacementBoardHostSaveData? Board;
 
         [XmlElement]
-        public List<ElectricalBoxConnectionSaveData> JunctionConnections = new();
+        public List<ElectricalBoxConnectionSaveData> Connections = new();
     }
 
     [XmlInclude(typeof(ElectricalBoxConnectionSaveData))]
     public class ElectricalBoxConnectionSaveData
     {
         [XmlElement]
-        public int FromConnection;
+        public long FromReferenceId;
 
         [XmlElement]
-        public CableSpan.ConductorType FromConductorType;
+        public InteractableType FromInteraction;
 
         [XmlElement]
-        public int ToConnection;
+        public long ToReferenceId;
 
         [XmlElement]
-        public CableSpan.ConductorType ToConductorType;
+        public InteractableType ToInteraction;
     }
 
     [XmlInclude(typeof(ElectricalBoxTerminalBlockSaveData))]

@@ -78,20 +78,26 @@ namespace Hardwired.Prefabs.JunctionBox
             BoardStructureHooks.DeserializeSave(this, saveData.Board);
         }
 
-        public override DelayedActionInstance InteractWith(Interactable interactable, Interaction interaction, bool doAction = true)
+        public static CableSpan.ConductorType GetConductorType(Interactable interactable)
         {
-            CableSpan.ConductorType? conductorType = interactable.Action switch
+            return interactable.Action switch
             {
                 InteractableType.Button1 => CableSpan.ConductorType.Neutral,
                 InteractableType.Button2 => CableSpan.ConductorType.Line1,
                 InteractableType.Button3 => CableSpan.ConductorType.Line2,
                 InteractableType.Button4 => CableSpan.ConductorType.Line3,
-                _ => null
+                _ => throw new InvalidOperationException("Invalid interactable type"),
             };
+        }
 
+        public override DelayedActionInstance InteractWith(Interactable interactable, Interaction interaction, bool doAction = true)
+        {
+            CableSpan.ConductorType? conductorType = GetConductorType(interactable);
+
+            // If this is a terminal for a conductor, pass on to junction box
             if (conductorType != null && Board?.PrimaryHost is ElectricalBox junctionBox)
             {
-                return junctionBox.InteractWithTerminal(interactable, conductorType.Value, doAction);
+                return junctionBox.InteractWithTerminal(interactable, doAction);
             }
 
             var returnValue = base.InteractWith(interactable, interaction, doAction);

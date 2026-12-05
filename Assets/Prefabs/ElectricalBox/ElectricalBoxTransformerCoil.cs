@@ -81,27 +81,17 @@ namespace Hardwired.Prefabs.JunctionBox
 
         public override DelayedActionInstance InteractWith(Interactable interactable, Interaction interaction, bool doAction = true)
         {
-            CableSpan.ConductorType? conductorType = interactable.Action switch
-            {
-                // Side "A"
-                InteractableType.Button2 => CableSpan.ConductorType.Line1,
-                InteractableType.Button3 => CableSpan.ConductorType.Neutral,
-                InteractableType.Button4 => CableSpan.ConductorType.Line2,
+            bool isTerminal = interactable.Action != InteractableType.Button1 && interactable.Action != InteractableType.Button5;
 
-                // Side "B"
-                InteractableType.Button6 => CableSpan.ConductorType.Line1,
-                InteractableType.Button7 => CableSpan.ConductorType.Neutral,
-                InteractableType.Button8 => CableSpan.ConductorType.Line2,
-                _ => null
-            };
-
-            if (conductorType != null && Board?.PrimaryHost is ElectricalBox junctionBox)
+            if (isTerminal && Board?.PrimaryHost is ElectricalBox junctionBox)
             {
-                return junctionBox.InteractWithTerminal(interactable, conductorType.Value, doAction);
+                return junctionBox.InteractWithTerminal(interactable, doAction);
             }
 
             var returnValue = base.InteractWith(interactable, interaction, doAction);
-            returnValue.ExtendedMessage = $"Interactable.Action = {interactable.Action}\nBoard = {Board?.GetHashCode()}\nBoard.PrimaryHost = {Board?.PrimaryHost?.GetHashCode()}";
+            Tooltip.ToolTipStringBuilder.Clear();
+            Transformer.BuildPassiveToolTip(Tooltip.ToolTipStringBuilder);
+            returnValue.ExtendedMessage = Tooltip.ToolTipStringBuilder.ToString();
 
             return returnValue;
         }
