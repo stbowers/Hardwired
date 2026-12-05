@@ -18,7 +18,6 @@ using Hardwired.Networks;
 using Hardwired.Objects;
 using Hardwired.Objects.Electrical;
 using Hardwired.Patches;
-using Hardwired.Simulation.Electrical;
 using Hardwired.Simulation.Electrical.Elements;
 using Hardwired.Utility;
 using LaunchPadBooster.Utils;
@@ -27,7 +26,7 @@ using UnityEngine;
 
 namespace Hardwired.Prefabs.JunctionBox
 {
-    public class ElectricalBox : Cable, IGridMergeable, IPlacementBoardHost, IPseudoNetworkMember<ElectricalBox>, IPatchOnLoad, IHardwiredElectricalComponentHost
+    public partial class ElectricalBox : Cable, IGridMergeable, IPlacementBoardHost, IPseudoNetworkMember<ElectricalBox>, IPatchOnLoad, IHardwiredElectricalComponentHost
     {
         private static List<WeakReference<ElectricalBox>> _allJunctionBoxes = new();
         private BoardRef<ElectricalBoxBoard>? _board;

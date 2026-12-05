@@ -59,8 +59,8 @@ MonoBehaviour:
   ThingTransform: {fileID: 4146529794356536406}
   Slots: []
   Bounds:
-    m_Center: {x: -0.05728381, y: 0, z: -0.0029299185}
-    m_Extent: {x: 0.06271619, y: 0.1, z: 0.07289367}
+    m_Center: {x: 0, y: 0, z: 0}
+    m_Extent: {x: 0, y: 0, z: 0}
   SurfaceArea: 0.14506081
   SurfaceAreaScale: 1
   BoundsOffset: {x: 0, y: 0, z: 0}
@@ -262,8 +262,8 @@ MonoBehaviour:
       EntryQuantity: 0
       EntryQuantity2: 0
     Prefab: {fileID: 0}
-  GridSize: 0.25
-  GridOffset: 0.125
+  GridSize: 0.1
+  GridOffset: 0.95
   _useAxisIndependentGridSnapping: 0
   _gridSize3d: {x: 0, y: 0, z: 0}
   _gridOffset3d: {x: 0, y: 0, z: 0}
@@ -581,7 +581,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: bb0207d2644e6cd45a081f7d61d3506a, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 0
+      value: 0.05
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: bb0207d2644e6cd45a081f7d61d3506a, type: 3}
       propertyPath: m_LocalRotation.w

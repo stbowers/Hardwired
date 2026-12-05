@@ -112,8 +112,8 @@ MonoBehaviour:
   ThingTransform: {fileID: 2583495172307748150}
   Slots: []
   Bounds:
-    m_Center: {x: -0.012283824, y: 0.000000007450581, z: -0.0029299334}
-    m_Extent: {x: 0.062716216, y: 0.100000024, z: 0.07289367}
+    m_Center: {x: 0, y: 0, z: 0}
+    m_Extent: {x: 0, y: 0, z: 0}
   SurfaceArea: 0.14506085
   SurfaceAreaScale: 1
   BoundsOffset: {x: 0, y: 0, z: 0}
@@ -684,7 +684,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 4eab92394473c610b981f62efaa5053f, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 0
+      value: 0.05
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 4eab92394473c610b981f62efaa5053f, type: 3}
       propertyPath: m_LocalRotation.w
