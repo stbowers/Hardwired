@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
+using System.Numerics;
 using System.Text;
 using System.Threading;
 using Assets.Scripts;
@@ -22,6 +23,8 @@ using UI.ImGuiUi;
 using UI.ImGuiUi.Debug;
 using UnityEngine;
 using UnityEngine.Assertions.Must;
+
+using Vector3 = UnityEngine.Vector3;
 
 namespace Hardwired.Networks
 {
@@ -485,6 +488,70 @@ namespace Hardwired.Networks
                 ConductorType.Line3 => Line3 ??= new(),
                 _ => NeutralLine ??= new(),
             };
+        }
+
+        public string GetPhaseVoltagesDebugText()
+        {
+            if (EndpointA == null)
+            {
+                return "Invalid Cable Span";
+            }
+
+            StringBuilder stringBuilder = new();
+
+            var l1 = GetNode(EndpointA, ConductorType.Line1);
+            var l2 = GetNode(EndpointA, ConductorType.Line2);
+            var l3 = GetNode(EndpointA, ConductorType.Line3);
+            var n = GetNode(EndpointA, ConductorType.Neutral) ?? MNASolver.Unknown.GROUND;
+
+            Complex? v_l1 = l1 != null ? Circuit.Solver.GetValueOrDefault(l1) : null;
+            Complex? v_l2 = l2 != null ? Circuit.Solver.GetValueOrDefault(l2) : null;
+            Complex? v_l3 = l3 != null ? Circuit.Solver.GetValueOrDefault(l3) : null;
+            var v_n = Circuit.Solver.GetValueOrDefault(n);
+
+            if (v_l1 != null)
+            {
+                stringBuilder.Append($"V(L1-N): {(v_l1.Value - v_n).Magnitude.ToStringPrefix("V", "yellow")}");
+
+                if (v_l2 != null)
+                {
+                    stringBuilder.AppendLine($" | V(L1-L2): {(v_l1.Value - v_l2.Value).Magnitude.ToStringPrefix("V", "yellow")}");
+                }
+                else
+                {
+                    stringBuilder.AppendLine();
+                }
+            }
+
+            if (v_l2 != null)
+            {
+                stringBuilder.Append($"V(L2-N): {(v_l2.Value - v_n).Magnitude.ToStringPrefix("V", "yellow")}");
+
+                if (v_l3 != null)
+                {
+                    stringBuilder.AppendLine($" | V(L2-L3): {(v_l2.Value - v_l3.Value).Magnitude.ToStringPrefix("V", "yellow")}");
+                }
+                else
+                {
+                    stringBuilder.AppendLine();
+                }
+            }
+
+            if (v_l3 != null)
+            {
+                stringBuilder.Append($"V(L3-N): {(v_l3.Value - v_n).Magnitude.ToStringPrefix("V", "yellow")}");
+
+                if (v_l1 != null)
+                {
+                    stringBuilder.AppendLine($" | V(L3-L1): {(v_l3.Value - v_l1.Value).Magnitude.ToStringPrefix("V", "yellow")}");
+                }
+                else
+                {
+                    stringBuilder.AppendLine();
+                }
+            }
+
+            return stringBuilder.ToString();
         }
 
         public static Vector3 GetLineDebugRenderOffset(ConductorType conductorType)

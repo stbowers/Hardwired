@@ -133,6 +133,13 @@ namespace Hardwired.Objects.Electrical
             stringBuilder.AppendLine($"Current: {Current.ToStringPrefix("A", "yellow")} | I_max: {MaximumCurrentRating.ToStringPrefix("A", "yellow")}");
             stringBuilder.AppendLine($"Vg: {MaximumVoltage.ToStringPrefix("V", "yellow")} | Vg_max: {MaximumVoltageRating.ToStringPrefix("V", "yellow")}");
             stringBuilder.AppendLine($"Temperature: {tCelsius.ToStringPrefix("°C", "yellow")} | Dissapated: {PowerDissapated.ToStringPrefix("W", "yellow")}");
+
+            var cableSpan = PowerInput?.GetCableSpan();
+            if (cableSpan != null)
+            {
+                stringBuilder.AppendLine($"Phase voltages:");
+                stringBuilder.AppendLine(cableSpan.GetPhaseVoltagesDebugText());
+            }
         }
 
         public override void DrawDebugOverlay()
